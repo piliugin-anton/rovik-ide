@@ -61,7 +61,12 @@ impl ClientFrame {
     fn is_control(&self) -> bool {
         use crate::desktop_api::{agent::AgentRequest, chat::ChatRequest};
         use rovik_protocol::harness::Operation;
-        let harness_control = |operation: &Operation| matches!(operation, Operation::Cancel { .. });
+        let harness_control = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::Cancel { .. } | Operation::CancelPreparation { .. }
+            )
+        };
         match self {
             Self::Call { req, .. } => match req.as_ref() {
                 Request::AgentStop { .. } | Request::BackgroundStop { .. } => true,
