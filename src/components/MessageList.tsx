@@ -16,6 +16,7 @@ import {
   onMount,
   Show,
   untrack,
+  type JSX,
 } from 'solid-js';
 import type { ChatMessage, ChatToolCall } from '../types';
 import type { OpenChat, QueuedSteer } from '../lib/chatStore';
@@ -64,6 +65,7 @@ import { LATE_LABEL } from '../lib/steering';
 import { groupToolCalls, type ToolRun } from '../lib/toolGroups';
 import ThinkingBlock from './ThinkingBlock';
 import { isPreparationPrompt, visiblePreparationMessages } from '../lib/planPreparation';
+import { PreparationFileContext, type PreparationFileOrigin } from '../lib/preparationFiles';
 import PlanImplementationAction from './PlanImplementationAction';
 
 const BOTTOM_TOLERANCE_PX = 8;
@@ -116,9 +118,33 @@ export interface MessageListController {
   followLatest(): void;
 }
 
+function MessageRow(props: {
+  fileOrigin: () => PreparationFileOrigin | undefined;
+  track: (el: HTMLElement) => void;
+  messageId: string;
+  flash: boolean;
+  height: number;
+  children: JSX.Element;
+}) {
+  return (
+    <PreparationFileContext.Provider value={props.fileOrigin}>
+      <div
+        ref={(el) => props.track(el)}
+        class="chat-item"
+        classList={{ flash: props.flash }}
+        data-id={props.messageId}
+        style={{ 'contain-intrinsic-size': 'auto ' + props.height + 'px' }}
+      >
+        {props.children}
+      </div>
+    </PreparationFileContext.Provider>
+  );
+}
+
 export default function MessageList(props: {
   dialogId: string | null;
   chat: OpenChat | undefined;
+  projectRoot?: string | null;
   quietPreparation?: string;
   /** A saved preparation can own a startup error before its first request was stored. */
   preparationError?: string;
@@ -176,8 +202,28 @@ export default function MessageList(props: {
   let bottomSentinel: HTMLDivElement | undefined;
 
   const messages = createMemo(() =>
-    visiblePreparationMessages(props.chat?.messages ?? [], props.quietPreparation, props.sending)
+    visiblePreparationMessages(props.chat?.messages ?? [], props.quietPreparation)
   );
+  // Use unfiltered, chronological messages: two attempts can name the same staged file.
+  const preparationOrigins = createMemo(() => {
+    const owners = new Map<string, string | null | undefined>();
+    let owner: string | null | undefined;
+    for (const message of props.chat?.messages ?? []) {
+      if (isRequestMessage(message)) owner = message.meta?.verifiedPreparation ?? null;
+      owners.set(message.id, owner);
+    }
+    return owners;
+  });
+  function fileOrigin(messageId: string) {
+    const root = props.projectRoot;
+    const dialogId = props.dialogId;
+    if (!root || !dialogId) return;
+    const preparationId = preparationOrigins().get(messageId);
+    if (preparationId) return { root, dialogId, preparationId };
+    const beforeSeq = props.chat?.messages[0]?.seq;
+    if (preparationId === undefined && props.chat?.hasOlder && beforeSeq !== undefined)
+      return { root, dialogId, beforeSeq };
+  }
   const [win, setWin] = createSignal<MessageWindow>({ start: 0, end: 0 });
   const [stick, setStick] = createSignal(true);
   const [flashId, setFlashId] = createSignal<string | null>(null);
@@ -1389,14 +1435,12 @@ export default function MessageList(props: {
             }
           >
             {(m) => (
-              <div
-                ref={trackItem}
-                class="chat-item"
-                classList={{ flash: flashId() === m.id }}
-                data-id={m.id}
-                // The placeholder height before it first renders: close to the
-                // real one, so a message rendering late barely moves anything.
-                style={{ 'contain-intrinsic-size': `auto ${placeholderHeight(m)}px` }}
+              <MessageRow
+                fileOrigin={() => fileOrigin(m.id)}
+                track={trackItem}
+                messageId={m.id}
+                flash={flashId() === m.id}
+                height={placeholderHeight(m)}
               >
                 <Show
                   when={
@@ -1444,10 +1488,23 @@ export default function MessageList(props: {
                   )}
                 </Show>
 
+                <Show when={isPreparationPrompt(m) && !m.error && !m.failed}>
+                  <div class="chat-plan-hint">
+                    Verification requested for{' '}
+                    <button
+                      type="button"
+                      class="link-button"
+                      title={m.meta?.planPath}
+                      onClick={() => void openPlan(props.dialogId, m.meta!.planPath!)}
+                    >
+                      {m.meta?.planPath?.split(/[\\/]/).pop()}
+                    </button>
+                  </div>
+                </Show>
                 <Show
                   when={
-                    (!m.error ||
-                      (m.role === 'user' && !isPreparationPrompt(m) && m.content !== m.error)) &&
+                    !isPreparationPrompt(m) &&
+                    (!m.error || (m.role === 'user' && m.content !== m.error)) &&
                     (!isBlank(ownText(m)) || hasAttachments(m)) &&
                     !m.meta?.harness
                   }
@@ -1619,6 +1676,7 @@ export default function MessageList(props: {
                   {(file) => (
                     <PlanImplementationAction
                       path={file()}
+                      root={props.projectRoot}
                       dialogId={props.dialogId}
                       canImplement={props.planMessageId === m.id && !props.readOnly}
                       onImplement={props.onImplementPlan}
@@ -1811,7 +1869,7 @@ export default function MessageList(props: {
                     </For>
                   </div>
                 </Show>
-              </div>
+              </MessageRow>
             )}
           </For>
           <Show when={atNewest() && !props.sending && props.preparationError}>

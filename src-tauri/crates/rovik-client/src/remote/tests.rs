@@ -3180,6 +3180,7 @@ async fn preparation_credentials_are_not_sent_to_hosts_without_preparation_suppo
             plan_path: "plan.md".into(),
             provider: provider.clone(),
             saved_buffers: true,
+            limits: None,
             untracked: Vec::new(),
         },
         Operation::StartPreparedImplementation {

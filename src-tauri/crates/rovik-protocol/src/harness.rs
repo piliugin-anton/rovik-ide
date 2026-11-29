@@ -125,6 +125,25 @@ pub fn normalize_verified_autopilot(
     Ok(starts)
 }
 
+/// Operator-selected limits for a new verified plan. The cost is in millionths of the billing currency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VerifiedPlanLimits {
+    /// Maximum serialized worker request size in bytes.
+    pub context_bytes: usize,
+    /// Total implementation spending allowance.
+    pub cost_microunits: u64,
+}
+
+impl Default for VerifiedPlanLimits {
+    fn default() -> Self {
+        Self {
+            context_bytes: 65_536,
+            cost_microunits: 10_000_000,
+        }
+    }
+}
+
 /// User management actions, never exposed through the worker tool broker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -144,9 +163,21 @@ pub enum Operation {
         provider: ImplementationProvider,
         /// The editor has saved its current buffers.
         saved_buffers: bool,
+        /// Omitted for projects using the original defaults and older execution hosts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limits: Option<VerifiedPlanLimits>,
         /// Explicit source selection; empty discovers all nonignored untracked files.
         #[serde(default)]
         untracked: Vec<String>,
+    },
+    /// Preview a staged UTF-8 file from the preparation that owns the chat message.
+    ReadPreparationFile {
+        /// Owning chat, checked against the transport and the saved preparation.
+        dialog_id: String,
+        /// Service-issued preparation identity.
+        preparation_id: String,
+        /// Project-relative path under .rovik-preparation.
+        path: String,
     },
     /// Read automatic preparation progress and its compact, exact review.
     PreparationStatus {
@@ -338,6 +369,18 @@ pub enum Operation {
 }
 
 impl Operation {
+    /// Chat-bound operations carry the same owner as their authenticated transport.
+    pub fn check_chat(&self, selected: Option<&str>) -> Result<(), String> {
+        if let Self::ReadPreparationFile { dialog_id, .. }
+        | Self::BeginPlanPreparation { dialog_id, .. } = self
+        {
+            if selected != Some(dialog_id.as_str()) {
+                return Err("Open this preparation in its owning chat.".into());
+            }
+        }
+        Ok(())
+    }
+
     /// Whether this action must observe current synchronized source bytes and index selection.
     /// Both desktop routing and the daemon use this classification before capturing inputs.
     pub fn requires_current_source(&self) -> bool {
@@ -362,6 +405,7 @@ impl Operation {
             | Self::ArchitectureFeedback { .. }
             | Self::Resume { .. } => true,
             Self::ApplicationState
+            | Self::ReadPreparationFile { .. }
             | Self::CancelPreparation { .. }
             | Self::ReleaseApplication { .. }
             | Self::RecoverApplication { .. }
@@ -403,6 +447,10 @@ impl Operation {
             | Self::RecoverApplication { .. }
             | Self::ReleaseApplication { .. }
             | Self::ApplicationState => crate::features::POLYGLOT_APPLICATION,
+            Self::BeginPlanPreparation {
+                limits: Some(_), ..
+            }
+            | Self::ReadPreparationFile { .. } => crate::features::POLYGLOT_PREPARATION_CONTROLS,
             Self::BeginPlanPreparation { .. }
             | Self::PreparationStatus { .. }
             | Self::CancelPreparation { .. }
@@ -467,6 +515,33 @@ mod tests {
                 operation
             );
             assert!(!format!("{operation:?}").contains("ephemeral-test-key"));
+        }
+    }
+
+    #[test]
+    fn customized_limits_and_private_files_require_a_capable_host_and_the_owning_chat() {
+        let mut begin = serde_json::json!({"action":"beginPlanPreparation","dialogId":"one","planPath":"plan.md","provider":implementation_provider(),"savedBuffers":true});
+        let default: Operation = serde_json::from_value(begin.clone()).unwrap();
+        assert!(serde_json::to_value(&default)
+            .unwrap()
+            .get("limits")
+            .is_none());
+        assert_eq!(
+            default.required_feature(),
+            crate::features::POLYGLOT_PREPARATION
+        );
+        begin["limits"] = serde_json::json!({"contextBytes":131072,"costMicrounits":0});
+        let read = serde_json::json!({"action":"readPreparationFile","dialogId":"one","preparationId":"prep","path":".rovik-preparation/test.json"});
+        for (request, current_source) in [(begin, true), (read, false)] {
+            let operation: Operation = serde_json::from_value(request.clone()).unwrap();
+            assert_eq!(
+                operation.required_feature(),
+                crate::features::POLYGLOT_PREPARATION_CONTROLS
+            );
+            assert_eq!(operation.requires_current_source(), current_source);
+            assert!(operation.check_chat(Some("one")).is_ok());
+            assert!(operation.check_chat(Some("two")).is_err());
+            assert!(operation.check_chat(None).is_err());
         }
     }
 

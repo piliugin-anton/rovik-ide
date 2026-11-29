@@ -48,6 +48,16 @@ pub fn typescript_preparation_contract() -> Result<String> {
         &serde_json::to_string_pretty(&facts).map_err(|error| Error::new(error.to_string()))?,
     );
     output.push_str(" as const satisfies Record<Language, readonly string[]>;\n");
+    let limits = serde_json::json!({
+        "defaults": super::VerifiedPlanLimits::default(),
+        "maxContextKiB": super::max_context_bytes() / 1024,
+        "minContextKiB": super::MIN_CONTEXT_BYTES.div_ceil(1024),
+    });
+    output.push_str("\n// prettier-ignore\nexport const VERIFIED_PLAN_LIMITS = ");
+    output.push_str(
+        &serde_json::to_string_pretty(&limits).map_err(|error| Error::new(error.to_string()))?,
+    );
+    output.push_str(" as const;\n");
     Ok(format!(
         "{}\n",
         output

@@ -1,4 +1,5 @@
 import { createEffect, createResource, createSignal, onCleanup, Show } from 'solid-js';
+import VerifiedPlanLimitsDialog from './VerifiedPlanLimitsDialog';
 import { chatApi } from '../lib/chatApi';
 import { chatStore } from '../lib/chatStore';
 import { activeRunId, isRunning, showChat } from '../lib/agentRuns';
@@ -15,12 +16,14 @@ import {
 /** A saved plan's implementation state, with navigation to its owning chat. */
 export default function PlanImplementationAction(props: {
   path: string;
+  root?: string | null;
   dialogId?: string | null;
   /** Editor text, including unsaved edits; otherwise read the saved plan. */
   content?: string;
   canImplement?: boolean;
   onImplement?: (requireVerified?: boolean) => void;
 }) {
+  const root = () => props.root ?? currentProject()?.path;
   const [requireVerified, setRequireVerified] = createSignal(true);
   const [implementation, { refetch }] = createResource(
     () => ({
@@ -28,7 +31,7 @@ export default function PlanImplementationAction(props: {
       content: props.content,
       dialogId: props.dialogId,
       revision: planImplementationRevision(),
-      root: currentProject()?.path,
+      root: root(),
       projectId:
         currentProject() === undefined ? chatStore.projectId() : (currentProject()?.id ?? null),
     }),
@@ -142,7 +145,8 @@ export default function PlanImplementationAction(props: {
           !implementation.error &&
           status() !== 'implemented' &&
           status() !== 'implementing' &&
-          status() !== 'preparation-paused'
+          (status() !== 'preparation-paused' ||
+            implementation()?.dialogId !== (props.dialogId ?? chatStore.state.activeId))
         }
       >
         <button
@@ -166,6 +170,21 @@ export default function PlanImplementationAction(props: {
           />{' '}
           Require verified result
         </label>
+      </Show>
+      <Show when={props.canImplement && requireVerified() && root()} keyed>
+        {(projectRoot) => {
+          const [open, setOpen] = createSignal(false);
+          return (
+            <>
+              <button type="button" class="link-button" onClick={() => setOpen(true)}>
+                Limits
+              </button>
+              <Show when={open()}>
+                <VerifiedPlanLimitsDialog root={projectRoot} onClose={() => setOpen(false)} />
+              </Show>
+            </>
+          );
+        }}
       </Show>
     </div>
   );

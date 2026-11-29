@@ -1344,14 +1344,17 @@ export default function App() {
   async function implementOpenPlan(requireVerified = false) {
     const file = activeFile();
     if (!file || !isPlanFile(file.path)) return;
+    const dialogId = chatStore.state.activeId;
+    const sourceRoot = rootPath();
     if (file.dirty) await saveActiveFile();
     try {
-      const path = requireVerified ? verifiedEditorPlanPath(file.path, rootPath()) : file.path;
+      const path = requireVerified ? verifiedEditorPlanPath(file.path, sourceRoot) : file.path;
       setSidebarTab('chat');
       requestImplementPlan({
         path,
         requireVerified,
-        sourceRoot: requireVerified ? rootPath()! : undefined,
+        sourceRoot: requireVerified ? sourceRoot! : undefined,
+        dialogId,
       });
     } catch (error) {
       notify({ kind: 'error', title: 'The plan could not be prepared', message: String(error) });
@@ -2501,6 +2504,7 @@ export default function App() {
               </span>
               <PlanImplementationAction
                 path={activePath()!}
+                root={rootPath()}
                 content={activeFile()?.content}
                 canImplement={!activeFile()?.readOnly}
                 onImplement={(requireVerified) => void implementOpenPlan(requireVerified)}
@@ -2543,7 +2547,9 @@ export default function App() {
                     ? 'Committed version — read-only.'
                     : path.startsWith('context:')
                       ? 'Context snapshot — read-only. Reopen the file to refresh it.'
-                      : 'Stashed preview — read-only. Pop the stash to edit.'
+                      : path.startsWith('preparation:')
+                        ? 'Preparation file — read-only. Reopen the file to refresh it.'
+                        : 'Stashed preview — read-only. Pop the stash to edit.'
                 }
               />
             )}

@@ -352,3 +352,13 @@ export const PROFILE_FACTS = {
     "import_policy"
   ]
 } as const satisfies Record<Language, readonly string[]>;
+
+// prettier-ignore
+export const VERIFIED_PLAN_LIMITS = {
+  "defaults": {
+    "contextBytes": 65536,
+    "costMicrounits": 10000000
+  },
+  "maxContextKiB": 1927,
+  "minContextKiB": 5
+} as const;

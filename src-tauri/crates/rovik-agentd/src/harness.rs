@@ -92,6 +92,7 @@ pub fn serve(
     operation: Operation,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Response, Fail>> + Send + '_>> {
     Box::pin(async move {
+        operation.check_chat(Some(&dialog_id)).map_err(invalid)?;
         let fresh = operation.requires_current_source();
         // Private-job cancellation and exact approval decisions stay available.
         let _files = operation

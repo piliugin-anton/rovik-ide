@@ -67,6 +67,8 @@ pub mod features {
     pub const POLYGLOT_IMPLEMENTATION: &str = "polyglot-implementation";
     /// Private automatic plan preparation and exact reviewed promotion into implementation.
     pub const POLYGLOT_PREPARATION: &str = "polyglot-preparation";
+    /// Operator-selected plan limits and owner-routed preparation file previews.
+    pub const POLYGLOT_PREPARATION_CONTROLS: &str = "polyglot-preparation-controls";
     /// Read-only architecture observations with current source and policy attribution.
     pub const POLYGLOT_ARCHITECTURE: &str = "polyglot-architecture";
     /// Authenticated reviewed checkout application with durable landing receipts.

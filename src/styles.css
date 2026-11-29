@@ -7250,8 +7250,9 @@ details[open] > summary.chat-verify-row .chat-verify-note::after {
 
 .chat-plan-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   margin-top: 6px;
 }
 

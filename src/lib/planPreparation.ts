@@ -54,15 +54,11 @@ export function isPreparationPrompt(message: ChatMessage): boolean {
 }
 
 /** Keep the conversation readable while its private tool transcript stays in durable history. */
-export function visiblePreparationMessages(
-  messages: ChatMessage[],
-  id: string | undefined,
-  running: boolean
-) {
+export function visiblePreparationMessages(messages: ChatMessage[], id: string | undefined) {
   if (!id) return messages;
   let privateTurn = false;
   const questions = new Set<string>();
-  return messages.flatMap((message, index) => {
+  return messages.flatMap((message) => {
     if (isRequestMessage(message)) {
       privateTurn = message.meta?.verifiedPreparation === id;
       questions.clear();
@@ -76,7 +72,7 @@ export function visiblePreparationMessages(
       message.meta?.interrupted
     )
       return [message];
-    if (message.role === 'user') return isPreparationPrompt(message) ? [] : [message];
+    if (message.role === 'user') return [message];
     if (message.role === 'tool')
       return questions.has(message.tool_call_id ?? '') || message.meta?.questions ? [message] : [];
     const asks = message.toolCalls?.filter((call) => call.name === 'ask_user');
@@ -86,21 +82,18 @@ export function visiblePreparationMessages(
         ? [message]
         : [{ ...message, toolCalls: asks }];
     }
-    // A stopped agent can ask a plain-text question as its final reply.
-    return ((!running && index === messages.length - 1) ||
-      (messages[index + 1] && isRequestMessage(messages[index + 1]))) &&
-      message.role === 'assistant' &&
-      !message.toolCalls?.length
-      ? [message]
-      : [];
+    if (message.role !== 'assistant' || !message.content.trim()) return [];
+    return message.toolCalls?.length || message.meta?.reasoning
+      ? [{ ...message, toolCalls: undefined, meta: { ...message.meta, reasoning: undefined } }]
+      : [message];
   });
 }
 
 /** Resolve the current request from durable history, including requests outside the loaded page. */
 export async function preparationToRetry(
-  dialogId: string
+  dialogId: string,
+  before?: number
 ): Promise<{ preparationId: string; planPath: string } | undefined> {
-  let before: number | undefined;
   for (;;) {
     const page = await chatApi.getMessages(dialogId, before, 500);
     const request = [...page.messages].reverse().find(isRequestMessage);
@@ -225,6 +218,7 @@ export type PlanPreparationOperation =
       savedBuffers: true;
       untracked: string[];
     }
+  | { action: 'readPreparationFile'; dialogId: string; preparationId: string; path: string }
   | { action: 'preparationStatus' | 'cancelPreparation'; preparationId: string }
   | {
       action: 'startPreparedImplementation';

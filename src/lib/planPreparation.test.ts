@@ -262,17 +262,15 @@ test('private preparation work leaves questions, failures and later conversation
     { id: 'tool', role: 'tool', content: 'Internal JSON' },
     { id: 'question', role: 'assistant', content: 'Which target should this use?' },
   ];
-  const visible = (running: boolean) =>
-    visiblePreparationMessages(messages, 'preparation-1', running).map((m) => m.id);
-  assert.deepEqual(visible(true), ['plan']);
-  assert.deepEqual(visible(false), ['plan', 'question']);
+  const visible = () => visiblePreparationMessages(messages, 'preparation-1').map((m) => m.id);
+  assert.deepEqual(visible(), ['plan', 'preparation', 'question']);
   messages.push(
     { id: 'error', role: 'assistant', content: '', error: 'Disconnected' },
     { id: 'next', role: 'user', content: 'Another task' },
     { id: 'reply', role: 'assistant', content: 'Done' }
   );
-  assert.deepEqual(visible(false), ['plan', 'error', 'next', 'reply']);
-  assert.equal(visiblePreparationMessages(messages, undefined, true), messages);
+  assert.deepEqual(visible(), ['plan', 'preparation', 'question', 'error', 'next', 'reply']);
+  assert.equal(visiblePreparationMessages(messages, undefined), messages);
 });
 
 test('structured preparation questions and their answers stay in chat alongside ordinary replies', () => {
@@ -284,5 +282,5 @@ test('structured preparation questions and their answers stay in chat alongside 
     { id: 'clarify', role: 'assistant', content: 'Which version?' },
     { ...preparationRequest, id: 'user-answer', content: 'Use 22' },
   ];
-  assert.deepEqual(visiblePreparationMessages(exchange, 'preparation-1', true), exchange.slice(1));
+  assert.deepEqual(visiblePreparationMessages(exchange, 'preparation-1'), exchange);
 });

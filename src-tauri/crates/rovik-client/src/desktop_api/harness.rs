@@ -2,7 +2,10 @@
 
 use super::{encode_result, DesktopRequest, DesktopResult};
 use crate::desktop_backend::DesktopBackend;
-use rovik_protocol::{harness::Operation, Request, Response};
+use rovik_protocol::{
+    harness::{Operation, VerifiedPlanLimits},
+    Request, Response,
+};
 use serde::{Deserialize, Serialize};
 
 /// Explicitly selected execution context; project paths never select a host.
@@ -32,10 +35,20 @@ pub struct HarnessRequest {
 
 impl HarnessRequest {
     pub(crate) async fn dispatch(
-        self,
+        mut self,
         backend: &DesktopBackend,
         session: Option<&std::sync::Arc<crate::desktop_session::Session>>,
     ) -> DesktopResult {
+        self.request
+            .check_chat(self.selected_chat().map_err(serde_json::Value::String)?)
+            .map_err(serde_json::Value::String)?;
+        if let Operation::BeginPlanPreparation { limits, .. } = &mut self.request {
+            let config = backend.core.paths.config_dir.clone();
+            let root = self.root.clone();
+            *limits = super::blocking(move || project_plan_limits(&config, &root))
+                .await
+                .map_err(serde_json::Value::String)?;
+        }
         // Serialize application ownership with project opens/closures in every window.
         // A saved-buffer assertion from one window cannot authorize overwriting another's editor.
         let applying = matches!(
@@ -132,6 +145,20 @@ impl HarnessRequest {
     }
 }
 
+fn project_plan_limits(
+    config: &std::path::Path,
+    root: &str,
+) -> Result<Option<VerifiedPlanLimits>, String> {
+    let settings = rovik_core::project_profile::read_project_settings(config, root)?;
+    settings
+        .get("verifiedPlanLimits")
+        .map(|limits| {
+            serde_json::from_value(limits.clone())
+                .map_err(|error| format!("Review the saved verified plan limits: {error}"))
+        })
+        .transpose()
+}
+
 impl From<HarnessRequest> for DesktopRequest {
     fn from(request: HarnessRequest) -> Self {
         Self::Harness(Box::new(request))
@@ -141,6 +168,31 @@ impl From<HarnessRequest> for DesktopRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_selected_projects_saved_limits_are_forwarded_to_the_execution_host() {
+        let config = tempfile::tempdir().unwrap();
+        let root = "/one";
+        let limits = VerifiedPlanLimits {
+            context_bytes: 131072,
+            cost_microunits: 0,
+        };
+        let save = |value| {
+            rovik_core::project_profile::save_project_settings(config.path(), root.into(), value)
+        };
+        assert_eq!(project_plan_limits(config.path(), root).unwrap(), None);
+        save(serde_json::json!({"verifiedPlanLimits":limits,"memory":false})).unwrap();
+        assert_eq!(
+            project_plan_limits(config.path(), root).unwrap(),
+            Some(limits)
+        );
+        assert_eq!(project_plan_limits(config.path(), "/two").unwrap(), None);
+        save(serde_json::json!({"verifiedPlanLimits":{"contextBytes":131072}})).unwrap();
+        assert!(project_plan_limits(config.path(), root).is_err());
+        std::fs::write(config.path().join("project-settings.json"), b"{").unwrap();
+        assert!(project_plan_limits(config.path(), root).is_err());
+        assert!(save(serde_json::json!({"memory":true})).is_err());
+    }
 
     #[test]
     fn the_webview_cannot_supply_source_or_state_authority() {

@@ -115,6 +115,8 @@ export async function openPlan(dialogId: string | null, path: string): Promise<v
  */
 
 export interface ImplementPlanRequest {
+  /** The chat selected when the user clicked the editor action. */
+  dialogId?: string | null;
   /** The plan file (absolute), saved. */
   path: string;
   /** Route through the reviewed polyglot controller instead of the ordinary agent. */

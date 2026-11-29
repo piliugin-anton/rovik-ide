@@ -14,6 +14,15 @@ test('preparation shows live tool activity and trial diagnostics only for the cu
       toolCalls: [{ id: 'submit', name: 'prepare_verified_plan', arguments: '{}' }],
     },
   ];
+  const reply: ChatMessage = {
+    id: 'reply',
+    role: 'assistant',
+    content: 'Checking [the draft](.rovik-preparation/submission.json).',
+  };
+  assert.deepEqual(preparationActivity([messages[0], reply], 'session'), {
+    activity: undefined,
+    replyInChat: true,
+  });
   assert.match(preparationActivity(messages, 'session')!.activity!, /running trial checks/);
   assert.equal(
     preparationActivity(messages, 'session', { submit: 'Restoring dependencies' })!.activity,

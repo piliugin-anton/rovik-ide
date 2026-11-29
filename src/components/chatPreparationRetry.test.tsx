@@ -600,3 +600,90 @@ test('reopening a blocked preparation restores its error details when startup st
   assert.equal(notices[0].querySelector('pre')?.textContent, buildError);
   assert.equal(view.starts().length, 0);
 });
+
+test('a fresh chat can implement the same paused plan and shows live replies only after its dialog exists', async () => {
+  const view = await page('blocked', {
+    editor: true,
+    skipRetry: true,
+    preparationError: 'First attempt stopped',
+  });
+  const api = (window as any).__TAURI_INTERNALS__;
+  const prior = api.invoke;
+  let created: (() => void) | undefined;
+  let persisted = false;
+  const started: string[] = [];
+  api.invoke = async (cmd: string, args: any) => {
+    if (cmd === 'chat_create_dialog') {
+      await new Promise<void>((resolve) => {
+        created = resolve;
+      });
+      persisted = true;
+      return;
+    }
+    if (cmd === 'chat_get_messages' && args.dialogId !== view.dialog.id)
+      return { messages: [], hasOlder: false, hasNewer: false };
+    if (cmd === 'polyglot_harness' && args.request.action === 'beginPlanPreparation') {
+      assert.equal(persisted, true);
+      started.push(args.dialogId);
+      assert.equal(args.dialogId, args.request.dialogId);
+      return { ...planPreparation('preparing'), preparationId: 'fresh' };
+    }
+    if (cmd === 'agent_start') {
+      assert.equal(args.request.dialogId, chatStore.state.activeId);
+      chatStore.setRunning(args.request.dialogId, true);
+      chatStore.addLocal(args.request.dialogId, {
+        id: 'live',
+        role: 'assistant',
+        content: 'Checking the new attempt.',
+        pending: true,
+      });
+      return 'fresh-run';
+    }
+    return prior(cmd, args);
+  };
+  view.root.querySelector<HTMLButtonElement>('button[title="New chat"]')!.click();
+  await flush();
+  const fresh = chatStore.state.activeId!;
+  assert.notEqual(fresh, view.dialog.id);
+  const launch = [...view.root.querySelectorAll<HTMLButtonElement>('.plan-editor-bar button')].find(
+    (button) => button.textContent?.trim() === 'Implement this plan'
+  );
+  assert.ok(launch, view.root.textContent ?? '');
+  launch.click();
+  await flush();
+  assert.deepEqual(started, []);
+  assert.ok(created);
+  created();
+  await flush();
+  assert.deepEqual(started, [fresh]);
+  const pane = view.root.querySelector('.chat-messages')!;
+  assert.match(pane.textContent!, /Checking the new attempt/);
+  assert.doesNotMatch(pane.textContent!, /First attempt stopped|Interrupted preparation/);
+  assert.equal(pane.querySelector('.chat-message.user'), null);
+});
+
+test('New chat creates a distinct dialog after preparation fails before its first message', async () => {
+  const view = await page('blocked', { editor: true, skipRetry: true });
+  const api = (window as any).__TAURI_INTERNALS__;
+  const prior = api.invoke;
+  api.invoke = async (cmd: string, args: any) => {
+    if (cmd === 'chat_get_messages' && args.dialogId !== view.dialog.id)
+      return { messages: [], hasOlder: false, hasNewer: false };
+    if (cmd === 'polyglot_harness' && args.request.action === 'beginPlanPreparation')
+      throw new Error('Snapshot unavailable');
+    return prior(cmd, args);
+  };
+  const newChat = () =>
+    view.root.querySelector<HTMLButtonElement>('button[title="New chat"]')!.click();
+  newChat();
+  await flush();
+  const failedChat = chatStore.state.activeId!;
+  view.root.querySelector<HTMLButtonElement>('.plan-editor-bar .primary')!.click();
+  await flush();
+  assert.equal(chatStore.messagesOf(failedChat).length, 0);
+  assert.match(view.root.textContent!, /Snapshot unavailable/);
+  newChat();
+  await flush();
+  assert.notEqual(chatStore.state.activeId, failedChat);
+  assert.ok(view.root.querySelector('.plan-editor-bar .primary'));
+});

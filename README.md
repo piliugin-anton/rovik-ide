@@ -194,7 +194,15 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
   the conversation. Preparation and verified implementation proceed automatically,
   with one compact status row in the owning chat. You can switch to Files or Git
   while checks run. If preparation stops, follow the chat link in the open plan
-  to see the reason and continue the same preparation. Questions appear in the conversation.
+  to see the reason and continue the same preparation. To start a fresh attempt after
+  a failure, open **New chat** and click **Implement this plan** in the editor.
+  Preparation replies appear in that chat. File links under `.rovik-preparation/`
+  open a read-only copy from the attempt that produced the message.
+  Next to **Require verified result**, choose **Limits** to set the worker’s
+  **Context per request** (default 64 KiB) and **Implementation spending limit**
+  (default 10 units of your provider’s billing currency). Click **Save** before
+  starting a new attempt. Existing runs retain their approved limits. Preparation
+  chat calls are billed separately.
   Protected tests and a real failing control are staged outside your checkout;
   native preparation trials must succeed before the review becomes ready. The
   trusted backend prepares its verifier image and supported locked dependencies

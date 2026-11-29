@@ -12,6 +12,9 @@ use rovik_harness::{
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+// Framing reserved in addition to the serialized request and role instructions.
+const MODEL_FRAMING_TOKENS: usize = 16 * 1024;
+
 /// Explicit billing rates in microunits per million tokens; zero is a deliberate local-model price.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,7 +39,7 @@ impl Rates {
         let input = u64::try_from(request_bytes)
             .ok()
             .and_then(|n| n.checked_add(control_bytes as u64))
-            .and_then(|n| n.checked_add(16 * 1024))
+            .and_then(|n| n.checked_add(MODEL_FRAMING_TOKENS as u64))
             .ok_or_else(|| Error::new("model input reservation overflow".into()))?;
         let tokens = input
             .checked_add(output)

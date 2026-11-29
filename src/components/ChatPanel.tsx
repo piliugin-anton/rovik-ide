@@ -1334,7 +1334,12 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
    */
   function startNewChat(): DialogSummary {
     const current = activeDialog();
-    if (current && isEmptyChat(current.id)) {
+    if (
+      current &&
+      isEmptyChat(current.id) &&
+      !strictPlan(current.id) &&
+      !strictActive(current.id)
+    ) {
       setHistoryOpen(false);
       setFocusMessageId(null);
       inputTextareaRef?.focus();
@@ -3598,8 +3603,13 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
     }
     // A new chat's first message, on this computer: before its run starts,
     // a project on its main branch offers the chat a branch of its own.
+    // Preparation already has a private snapshot; switching branches here would change its source.
     const root =
-      isEmptyChat(dialogId) && !store.summaryOf(dialogId)?.place ? props.rootPath() : null;
+      !message.meta?.verifiedPreparation &&
+      isEmptyChat(dialogId) &&
+      !store.summaryOf(dialogId)?.place
+        ? props.rootPath()
+        : null;
     store.addLocal(dialogId, { ...message, role: 'user', finalized: true });
     if (root) await offerChatBranch(root, askForChatBranch);
     const started = await beginRun(dialogId, { kind: 'send', message }, wireContent, reviewedStart);
@@ -3634,13 +3644,31 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
    * is never dropped from the context); the chat shows a short line.
    */
   async function startImplementation(dialogId: string, file: string, requireVerified = true) {
-    if (!activeProfile() || isRunning(dialogId) || strictActive() || strictPlan()) return;
+    if (!activeProfile()) {
+      notify({ kind: 'warning', title: 'Choose a model in this chat to implement the plan.' });
+      return;
+    }
+    if (isRunning(dialogId) || strictActive(dialogId) || strictPlan(dialogId)) return;
     if (requireVerified) {
       const root = props.rootPath();
       const projectId = props.projectId();
       const dialog = store.summaryOf(dialogId);
       if (!root || !projectId || store.projectId() !== projectId || !dialog || readOnly()) return;
       const owner = dialog.place?.kind === 'host' ? dialog.place.host : 'local';
+      // A newly opened dialog appears before its database insert finishes. The host
+      // resolves ownership from that insert before it can create a private workspace.
+      const profile = activeProfile()!;
+      await store.flush();
+      if (
+        activeDialogId() !== dialogId ||
+        props.rootPath() !== root ||
+        store.projectId() !== projectId ||
+        activeProfile()?.id !== profile.id ||
+        isRunning(dialogId) ||
+        strictPlan(dialogId) ||
+        strictActive(dialogId)
+      )
+        return;
       const previous = [...store.messagesOf(dialogId)]
         .reverse()
         .find(
@@ -3654,7 +3682,7 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
         root,
         dialogId,
         path: file,
-        profile: activeProfile()!,
+        profile,
         projectId,
         owner,
         preparationId: previous?.meta?.verifiedPreparation,
@@ -3700,6 +3728,14 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
     const dialogId = activeDialogId();
     if (!dialogId || sending() || loadingHistory()) return;
     const request = takeImplementPlanRequest();
+    if (request?.dialogId && request.dialogId !== dialogId) {
+      notify({
+        kind: 'warning',
+        title: 'The selected chat changed',
+        message: 'Choose Implement this plan again in the chat you want to use.',
+      });
+      return;
+    }
     if (request?.requireVerified && request.sourceRoot && request.sourceRoot !== props.rootPath()) {
       notify({
         kind: 'error',
@@ -5162,6 +5198,7 @@ function ChatContents(props: ChatProps & { onPlansChange: (hasPlan: boolean) => 
         <div class="chat-tools-hint">Open a folder to let the model read and edit your files.</div>
       </Show>
       <MessageList
+        projectRoot={props.rootPath()}
         dialogId={activeDialogId()}
         chat={activeChat()}
         preparationError={restoredPreparationError()}

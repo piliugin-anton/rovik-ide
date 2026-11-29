@@ -84,6 +84,21 @@ pub(super) fn provider(selection: &ImplementationProvider) -> Result<HarnessProv
     )
 }
 
+/// Space to reserve for the longest trusted role prompt.
+pub(super) fn max_role_instruction_bytes() -> usize {
+    [
+        Role::Implementer,
+        Role::DomainAnalyst,
+        Role::Architect,
+        Role::OracleAuthor,
+        Role::Reviewer,
+    ]
+    .into_iter()
+    .map(|role| role.control().len())
+    .max()
+    .unwrap_or(0)
+}
+
 // The controller bounds the complete serialized request by context_bytes. One
 // UTF-8 byte per input token plus role instructions and message framing is a
 // conservative reservation; actual provider accounting releases unused budget.
@@ -94,23 +109,16 @@ pub(super) fn reserve_provider_limits(
     budgets: &BTreeMap<String, u64>,
 ) -> Result<()> {
     limits.validate()?;
-    let control = [
-        Role::Implementer,
-        Role::DomainAnalyst,
-        Role::Architect,
-        Role::OracleAuthor,
-        Role::Reviewer,
-    ]
-    .into_iter()
-    .map(|role| role.control().len())
-    .max()
-    .unwrap_or(0);
     let required = Rates {
         input: rates.input,
         cached_input: rates.cached_input,
         output: rates.output,
     }
-    .reservation(limits.context_bytes, control, limits.output_tokens)?;
+    .reservation(
+        limits.context_bytes,
+        max_role_instruction_bytes(),
+        limits.output_tokens,
+    )?;
     limits.token_reservation = limits.token_reservation.max(required.tokens);
     limits.cost_reservation = limits.cost_reservation.max(required.cost_microunits);
     for (name, required) in [("model_calls", 1), ("tokens", limits.token_reservation)] {
@@ -124,7 +132,7 @@ pub(super) fn reserve_provider_limits(
         return Err(Error::classified(
             rovik_harness::FailureCategory::Budget,
             format!(
-                "The implementation spending limit is {}, but reserving one complete model request requires {} in the provider's billing currency. Saved prices per million tokens: input {}, cached input {}, output {}. Review Model providers → Verification pricing before preparing again. If these prices are correct, choose a model that fits the limit or review a setup with different context, output or spending limits.",
+                "The implementation spending limit is {}, but reserving one complete model request requires {} in the provider's billing currency. Saved prices per million tokens: input {}, cached input {}, output {}. Review Model providers → Verification pricing before preparing again. For a new verified plan, open Limits beside Require verified result to adjust context per request or the implementation spending limit.",
                 currency_units(spending_limit),
                 currency_units(limits.cost_reservation),
                 currency_units(rates.input),

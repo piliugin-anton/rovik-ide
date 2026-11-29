@@ -440,7 +440,9 @@ export default function PlanPreparationCard(props: {
                   ? props.preparationId
                     ? 'Opening the saved preparation'
                     : 'Taking a snapshot of the project'
-                  : 'Waiting for the preparation agent'),
+                  : progress?.replyInChat
+                    ? undefined
+                    : 'Waiting for the preparation agent'),
       attention: !!progress?.failure && !launching(),
       busy: true,
       actions:

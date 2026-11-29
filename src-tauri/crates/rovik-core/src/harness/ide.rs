@@ -618,7 +618,22 @@ impl IdeProject {
                 provider,
                 saved_buffers,
                 untracked,
-            } => self.begin_preparation(&dialog_id, &plan_path, provider, saved_buffers, untracked),
+                limits,
+            } => self.begin_preparation(
+                &dialog_id,
+                &plan_path,
+                provider,
+                saved_buffers,
+                untracked,
+                limits.unwrap_or_default(),
+            ),
+            Operation::ReadPreparationFile {
+                dialog_id,
+                preparation_id,
+                path,
+            } => self
+                .read_preparation_file(&dialog_id, &preparation_id, &path)
+                .map(Value::String),
             Operation::PreparationStatus { preparation_id } => {
                 self.preparation_status(&preparation_id)
             }

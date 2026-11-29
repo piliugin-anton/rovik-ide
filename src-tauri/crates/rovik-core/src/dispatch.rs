@@ -43,6 +43,9 @@ pub async fn dispatch(core: &Core, request: Request) -> Result<Response, Fail> {
             source,
             operation,
         } => {
+            operation
+                .check_chat(Some(&dialog_id))
+                .map_err(|e| Fail::new(FailCode::BadRequest, e))?;
             if source.is_some() {
                 return Err(Fail::new(
                     FailCode::BadRequest,

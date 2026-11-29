@@ -10,12 +10,19 @@ import { render } from 'solid-js/web';
 import { createSignal } from 'solid-js';
 import MessageList from './MessageList';
 import { preparationPrompt } from '../lib/planPreparation';
+import { setEditorOpener, type OpenInEditor } from '../lib/openInEditor';
+import { chatApi } from '../lib/chatApi';
 import type { ChatMessage } from '../types';
 
 (window as any).__TAURI_INTERNALS__ = { invoke: async () => null, transformCallback: () => 0 };
 
 const noop = async () => 0;
-function list(messages: ChatMessage[], connectorTitle?: string, starting = false) {
+function list(
+  messages: ChatMessage[],
+  connectorTitle?: string,
+  starting = false,
+  hasOlder = false
+) {
   const root = container();
   const [rows, setRows] = createSignal(messages);
   const [isStarting, setStarting] = createSignal(starting);
@@ -24,9 +31,10 @@ function list(messages: ChatMessage[], connectorTitle?: string, starting = false
     () => (
       <MessageList
         dialogId="d1"
+        projectRoot="/project"
         chat={{
           messages: rows(),
-          hasOlder: false,
+          hasOlder,
           hasNewer: hasNewer(),
           loadingOlder: false,
           lastUsed: 0,
@@ -282,5 +290,82 @@ test('a failed user-authored request keeps its text separate from the system err
     assert.equal(notice!.querySelector('button'), null);
   } finally {
     dispose();
+  }
+});
+
+test('historical Markdown and file-tool links open the draft from the owning preparation, including an earlier page', async () => {
+  const before = (window as any).__TAURI_INTERNALS__.invoke;
+  const getMessages = chatApi.getMessages;
+  const opened: OpenInEditor[] = [];
+  const requests: string[] = [];
+  const path = '.rovik-preparation/submission.json';
+  const request = (id: string): ChatMessage => ({
+    id,
+    role: 'user',
+    content: 'Continue',
+    meta: { verifiedPreparation: id, planPath: 'plan.md' },
+  });
+  chatApi.getMessages = async (dialog, seq) => {
+    assert.equal(dialog, 'd1');
+    assert.equal(seq, 12);
+    return { messages: [request('old')], hasOlder: false, hasNewer: false };
+  };
+  (window as any).__TAURI_INTERNALS__.invoke = async (cmd: string, args: any) => {
+    if (cmd !== 'polyglot_harness') return before(cmd, args);
+    assert.equal(args.dialogId, 'd1');
+    assert.equal(args.root, '/project');
+    assert.equal(args.request.dialogId, 'd1');
+    assert.equal(args.request.action, 'readPreparationFile');
+    assert.equal(args.request.path, path);
+    requests.push(args.request.preparationId);
+    return 'Draft for ' + args.request.preparationId;
+  };
+  setEditorOpener(async (req) => {
+    opened.push(req);
+  });
+  const { root, dispose } = list(
+    [
+      {
+        id: 'old-message',
+        seq: 12,
+        role: 'assistant',
+        content: 'See [earlier draft](' + path + '#L3).',
+      },
+      request('new'),
+      {
+        id: 'write',
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          {
+            id: 'tc',
+            name: 'write',
+            arguments: JSON.stringify({ path: 'C:/private/host/' + path, content: 'new text' }),
+          },
+        ],
+      },
+      { id: 'result', role: 'tool', content: 'done', tool_call_id: 'tc' },
+    ],
+    undefined,
+    false,
+    true
+  );
+  try {
+    root.querySelector<HTMLAnchorElement>('a')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    root.querySelector<HTMLButtonElement>('.tool-group-file')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(requests, ['old', 'new']);
+    assert.deepEqual(
+      opened.map((entry) => typeof entry.marks === 'object' && entry.marks.compare.after),
+      ['Draft for old', 'Draft for new']
+    );
+    assert.notEqual(opened[0].path, opened[1].path);
+    assert.deepEqual(opened[0].at, { line: 3 });
+  } finally {
+    dispose();
+    setEditorOpener(null);
+    chatApi.getMessages = getMessages;
+    (window as any).__TAURI_INTERNALS__.invoke = before;
   }
 });

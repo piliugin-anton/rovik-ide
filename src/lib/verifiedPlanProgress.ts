@@ -41,6 +41,7 @@ export function preparationActivity(
   if (start < 0 || messages[start].meta?.verifiedPreparation !== id) return;
   const results = new Map<string, ChatMessage>();
   let status: string | undefined;
+  let replyInChat = false;
   for (let index = messages.length - 1; index >= start; index--) {
     const message = messages[index];
     const failure =
@@ -49,11 +50,8 @@ export function preparationActivity(
       message.meta?.interrupted?.message ||
       (message.meta?.paused && pauseText(message.meta.paused));
     if (failure) return { failure, shownInChat: !!message.error };
-    status ||=
-      message.status?.text ||
-      (message.role === 'assistant' && !message.toolCalls?.length
-        ? message.content.trim().split('\n')[0]?.slice(0, 240)
-        : undefined);
+    status ||= message.status?.text;
+    if (message.role === 'assistant' && message.content.trim()) replyInChat = true;
     if (message.role === 'tool' && message.tool_call_id) results.set(message.tool_call_id, message);
     const calls = message.toolCalls;
     if (!calls?.length) continue;
@@ -80,7 +78,7 @@ export function preparationActivity(
         (!complete && notes?.[call.id]) || status || [label, path].filter(Boolean).join(' '),
     };
   }
-  return { activity: status };
+  return { activity: status, replyInChat };
 }
 
 const phases: Record<string, string> = {

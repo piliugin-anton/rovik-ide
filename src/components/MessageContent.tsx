@@ -1,8 +1,8 @@
+import { usePreparationFiles } from '../lib/preparationFiles';
 import { createEffect, createMemo, createSignal, Index, Match, on, Show, Switch } from 'solid-js';
 import { parseMessageSegments } from '../lib/messageSegments';
 import { pathBefore } from '../lib/codeLocation';
 import { resolveProjectFile } from '../lib/editorBridge';
-import { openInEditor } from '../lib/openInEditor';
 import StaticCodeBlock from './StaticCodeBlock';
 import FormattedText from './FormattedText';
 
@@ -18,6 +18,7 @@ import FormattedText from './FormattedText';
  * segment objects from triggering work downstream.
  */
 export default function MessageContent(props: { content: string; streaming?: boolean }) {
+  const preparation = usePreparationFiles();
   const segments = createMemo(() => parseMessageSegments(props.content));
 
   return (
@@ -49,13 +50,20 @@ export default function MessageContent(props: { content: string; streaming?: boo
         });
         const [file, setFile] = createSignal<string | null>(null);
         createEffect(
-          on([candidate, open], ([path, streaming]) => {
-            setFile(null);
-            if (!path || streaming) return;
-            void resolveProjectFile(path).then((abs) => {
-              if (candidate() === path) setFile(abs);
-            });
-          })
+          on(
+            [candidate, open, () => preparation.matches(candidate() ?? '')],
+            ([path, streaming, staged]) => {
+              setFile(null);
+              if (!path || streaming) return;
+              if (staged) {
+                setFile(path);
+                return;
+              }
+              void resolveProjectFile(path).then((abs) => {
+                if (candidate() === path) setFile(abs);
+              });
+            }
+          )
         );
 
         return (
@@ -69,7 +77,7 @@ export default function MessageContent(props: { content: string; streaming?: boo
                 onOpenInEditor={
                   file()
                     ? () =>
-                        void openInEditor({ path: file()!, focus: true, at: { snippet: text() } })
+                        preparation.open({ path: file()!, focus: true, at: { snippet: text() } })
                     : undefined
                 }
               />

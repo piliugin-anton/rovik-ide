@@ -6,8 +6,25 @@ use crate::restricted_files::Denied;
 use rovik_harness::{
     controller::WorkerLimits, preparation::PreparedEnvironment, snapshot::FileEntry,
 };
-use rovik_protocol::{agent::ModelProfile, harness::ImplementationProvider};
+use rovik_protocol::{
+    agent::ModelProfile,
+    harness::{ImplementationProvider, VerifiedPlanLimits},
+};
 use std::{fs, io::Read};
+
+const PLAN_TOKEN_BUDGET: usize = 2_000_000;
+const PLAN_OUTPUT_TOKENS: usize = 8192;
+// The worker reserves 4 KiB of the request for its envelope.
+const MIN_CONTEXT_BYTES: usize = 4097;
+
+fn max_context_bytes() -> usize {
+    // A setting must leave enough tokens for at least one whole request.
+    wire::MAX_JSON_BYTES.min(PLAN_TOKEN_BUDGET.saturating_sub(
+        crate::harness::MODEL_FRAMING_TOKENS
+            + plan::max_role_instruction_bytes()
+            + PLAN_OUTPUT_TOKENS,
+    ))
+}
 
 const DRAFTS: &str = ".rovik-preparation";
 const STAGED_FILE_LIMIT: u64 = 16 * 1024 * 1024;
@@ -292,6 +309,35 @@ impl IdeProject {
             "review":record.review,"error":record.error,"runId":if record.promoted {record.run_id.as_ref()} else {None}})
     }
 
+    pub(super) fn read_preparation_file(
+        &self,
+        dialog_id: &str,
+        id: &str,
+        path: &str,
+    ) -> Result<String> {
+        let record = self.load_preparation(id)?;
+        check(
+            record.dialog_id == dialog_id && record.execution_root == self.root,
+            "This file belongs to a different preparation chat or workspace.",
+        )?;
+        rovik_harness::scope::validate_path(path)?;
+        check(
+            path.starts_with(&format!("{DRAFTS}/")),
+            "Select a file under .rovik-preparation.",
+        )?;
+        let bytes = read_staged(
+            &self.preparation_workspace(id)?,
+            path,
+            wire::MAX_JSON_BYTES as u64,
+        )?;
+        check(
+            !bytes.contains(&0),
+            "This preparation file is binary and cannot be opened as text.",
+        )?;
+        String::from_utf8(bytes)
+            .map_err(|_| Error::new("This preparation file is not UTF-8 text.".into()))
+    }
+
     pub(super) fn begin_preparation(
         &self,
         dialog_id: &str,
@@ -299,7 +345,20 @@ impl IdeProject {
         provider: ImplementationProvider,
         saved_buffers: bool,
         untracked: Vec<String>,
+        limits: VerifiedPlanLimits,
     ) -> Result<Value> {
+        check(
+            (MIN_CONTEXT_BYTES..=max_context_bytes()).contains(&limits.context_bytes),
+            &format!(
+                "Set Context per request in Limits to between {} and {} KiB.",
+                MIN_CONTEXT_BYTES.div_ceil(1024),
+                max_context_bytes() / 1024
+            ),
+        )?;
+        check(
+            limits.cost_microunits <= i64::MAX as u64,
+            "The implementation spending limit is too large.",
+        )?;
         check(
             saved_buffers,
             "Save the project buffers before preparing this plan.",
@@ -322,18 +381,18 @@ impl IdeProject {
         let baseline_digest = self.integration()?.snapshot(&ledger)?.digest()?;
         let mut worker = WorkerLimits {
             model_id: binding.model.clone(),
-            context_bytes: 65_536,
-            output_tokens: 8192,
+            context_bytes: limits.context_bytes,
+            output_tokens: PLAN_OUTPUT_TOKENS as u64,
             timeout_ms: 180_000,
-            token_reservation: 8192,
+            token_reservation: PLAN_OUTPUT_TOKENS as u64,
             cost_reservation: 0,
             format_repairs: 1,
             infrastructure_retries_per_check: 1,
         };
         let budgets = BTreeMap::from([
             ("model_calls".into(), 16),
-            ("tokens".into(), 2_000_000),
-            ("cost_microunits".into(), 10_000_000),
+            ("tokens".into(), PLAN_TOKEN_BUDGET as u64),
+            ("cost_microunits".into(), limits.cost_microunits),
             ("checks".into(), 128),
         ]);
         plan::reserve_provider_limits(&mut worker, &binding.rates, &budgets)?;
@@ -1218,6 +1277,7 @@ fn open_staged(root: &Path, relative: &str) -> Result<fs::File> {
         let name =
             std::ffi::CString::new(*part).map_err(|_| Error::new("Invalid staged path.".into()))?;
         let flags = libc::O_RDONLY
+            | libc::O_NONBLOCK
             | libc::O_CLOEXEC
             | libc::O_NOFOLLOW
             | if index + 1 < parts.len() {
@@ -1397,12 +1457,82 @@ mod tests {
         )
         .unwrap();
         let view = project
-            .begin_preparation("chat", "plans/task.md", provider(), true, vec![])
+            .begin_preparation(
+                "chat",
+                "plans/task.md",
+                provider(),
+                true,
+                vec![],
+                VerifiedPlanLimits::default(),
+            )
             .unwrap();
         let record = project
             .load_preparation(view["preparationId"].as_str().unwrap())
             .unwrap();
         (directory, project, record)
+    }
+
+    #[test]
+    fn new_attempts_bind_the_selected_limits_and_read_only_the_owning_drafts() {
+        let (_dir, project, old) = issued();
+        let limits = VerifiedPlanLimits {
+            context_bytes: 131_072,
+            cost_microunits: 2_500_000,
+        };
+        let view = project
+            .begin_preparation("new-chat", &old.plan.path, provider(), true, vec![], limits)
+            .unwrap();
+        let new = project
+            .load_preparation(view["preparationId"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(new.worker.context_bytes, limits.context_bytes);
+        assert_eq!(new.budgets["cost_microunits"], limits.cost_microunits);
+        assert_eq!(
+            old.worker.context_bytes,
+            VerifiedPlanLimits::default().context_bytes
+        );
+        assert_eq!(
+            old.budgets["cost_microunits"],
+            VerifiedPlanLimits::default().cost_microunits
+        );
+
+        let path = ".rovik-preparation/submission.json";
+        for (record, content) in [(&old, "original draft"), (&new, "fresh draft")] {
+            fs::write(
+                project
+                    .preparation_workspace(&record.id)
+                    .unwrap()
+                    .join(path),
+                content,
+            )
+            .unwrap();
+            assert_eq!(
+                project
+                    .read_preparation_file(&record.dialog_id, &record.id, path)
+                    .unwrap(),
+                content
+            );
+        }
+        assert!(project
+            .read_preparation_file(&new.dialog_id, &old.id, path)
+            .is_err());
+        for invalid in [
+            "plans/task.md",
+            ".rovik-preparation/../plans/task.md",
+            ".rovik-preparation/missing",
+        ] {
+            assert!(project
+                .read_preparation_file(&old.dialog_id, &old.id, invalid)
+                .is_err());
+        }
+        fs::write(
+            project.preparation_workspace(&old.id).unwrap().join(path),
+            [0, 255],
+        )
+        .unwrap();
+        assert!(project
+            .read_preparation_file(&old.dialog_id, &old.id, path)
+            .is_err());
     }
 
     fn guidance() -> (tempfile::TempDir, IdeProject, PreparationRecord, String) {
@@ -1438,7 +1568,10 @@ mod tests {
         assert!(instructions.contains(".rovik-verification.tsconfig.json"));
         let workspace = project.preparation_workspace(&record.id).unwrap();
         assert!(instructions.contains("solid-component-example.mjs"));
-        assert!(workspace.join(DRAFTS).join("solid-component-example.mjs").is_file());
+        assert!(workspace
+            .join(DRAFTS)
+            .join("solid-component-example.mjs")
+            .is_file());
         let example_path = workspace.join(DRAFTS).join("example.json");
         let example = fs::read_to_string(&example_path).unwrap();
         let submitted: Submission = wire::decode(example.as_bytes()).unwrap();
@@ -1576,7 +1709,14 @@ mod tests {
                 mispriced.rates.input = 225_000_000;
             }
             let error = project
-                .begin_preparation("priced", &original.plan.path, mispriced, true, vec![])
+                .begin_preparation(
+                    "priced",
+                    &original.plan.path,
+                    mispriced,
+                    true,
+                    vec![],
+                    VerifiedPlanLimits::default(),
+                )
                 .unwrap_err();
             assert_eq!(error.category, rovik_harness::FailureCategory::Budget);
             assert!(error.message.contains("spending limit is 10"));
@@ -1607,6 +1747,7 @@ mod tests {
                 selected.clone(),
                 true,
                 vec![],
+                VerifiedPlanLimits::default(),
             )
             .unwrap();
         let record = project
@@ -2018,7 +2159,14 @@ mod tests {
             }
         });
         let begun = project
-            .begin_preparation("chat", "plan.md", selected.clone(), true, vec![])
+            .begin_preparation(
+                "chat",
+                "plan.md",
+                selected.clone(),
+                true,
+                vec![],
+                VerifiedPlanLimits::default(),
+            )
             .unwrap();
         let id = begun["preparationId"].as_str().unwrap().to_string();
         let context = preparation_context(

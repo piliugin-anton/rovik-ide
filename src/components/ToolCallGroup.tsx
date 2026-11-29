@@ -1,3 +1,4 @@
+import { usePreparationFiles } from '../lib/preparationFiles';
 import { isContextPath } from '../lib/contextMode';
 // ToolCallGroup.tsx
 //
@@ -14,7 +15,6 @@ import LineCounts from './LineCounts';
 import { pendingApproval, pendingApprovalsOfTask } from '../lib/approvals';
 import { childOf } from '../lib/subagents';
 import { pendingQuestions } from '../lib/questions';
-import { openInEditor } from '../lib/openInEditor';
 
 export default function ToolCallGroup(props: {
   name: string;
@@ -31,6 +31,7 @@ export default function ToolCallGroup(props: {
   /** One call's own block; expanded when it's the only one. */
   renderCall: (call: ChatToolCall, expanded: boolean) => JSX.Element;
 }) {
+  const preparation = usePreparationFiles();
   const [userOpen, setUserOpen] = createSignal(false);
 
   const states = createMemo(() =>
@@ -146,7 +147,7 @@ export default function ToolCallGroup(props: {
                         // marked, centered on the first unless the call
                         // named a line.
                         const line = item().line;
-                        void openInEditor({
+                        preparation.open({
                           path: path(),
                           focus: true,
                           ...(line !== undefined

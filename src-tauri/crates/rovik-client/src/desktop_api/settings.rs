@@ -70,8 +70,7 @@ impl SettingsRequest {
             Self::LoadProject { root } => {
                 let config = backend.core.paths.config_dir.clone();
                 encode_result(
-                    blocking(move || Ok(project_profile::load_project_settings(&config, &root)))
-                        .await,
+                    blocking(move || project_profile::read_project_settings(&config, &root)).await,
                 )
             }
             Self::SaveProject { root, settings } => {

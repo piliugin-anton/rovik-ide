@@ -686,12 +686,30 @@ fn project_settings_path(config_dir: &Path) -> std::path::PathBuf {
 /// The user's settings for one project (e.g. corrected check commands), as
 /// the JSON the frontend stored; null when there are none.
 pub fn load_project_settings(config_dir: &Path, root: &str) -> serde_json::Value {
-    let path = project_settings_path(config_dir);
-    let all: serde_json::Value = fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    all.get(root).cloned().unwrap_or(serde_json::Value::Null)
+    read_project_settings(config_dir, root).unwrap_or_default()
+}
+
+/// Read operator settings for decisions where an unreadable spending allowance must stop the request.
+pub fn read_project_settings(config_dir: &Path, root: &str) -> Result<serde_json::Value, String> {
+    let settings = read_project_settings_map(config_dir)?
+        .remove(root)
+        .unwrap_or_default();
+    if !settings.is_null() && !settings.is_object() {
+        return Err("Could not read project settings: expected an object.".into());
+    }
+    Ok(settings)
+}
+
+fn read_project_settings_map(
+    config_dir: &Path,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let data = match fs::read(project_settings_path(config_dir)) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
+        Err(error) => return Err(format!("Could not read project settings: {error}")),
+    };
+    serde_json::from_slice(&data)
+        .map_err(|error| format!("Could not read project settings: {error}"))
 }
 
 /// Saves one project's settings; null removes them.
@@ -701,10 +719,7 @@ pub fn save_project_settings(
     settings: serde_json::Value,
 ) -> Result<(), String> {
     let path = project_settings_path(config_dir);
-    let mut all: serde_json::Map<String, serde_json::Value> = fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let mut all = read_project_settings_map(config_dir)?;
     if settings.is_null() {
         all.remove(&root);
     } else {

@@ -35,6 +35,7 @@ const FEATURES: &[&str] = &[
     features::POLYGLOT_HARNESS,
     features::POLYGLOT_IMPLEMENTATION,
     features::POLYGLOT_PREPARATION,
+    features::POLYGLOT_PREPARATION_CONTROLS,
     features::POLYGLOT_ARCHITECTURE,
     features::POLYGLOT_APPLICATION,
     features::POLYGLOT_AUTOPILOT,
