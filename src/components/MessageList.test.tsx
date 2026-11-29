@@ -21,7 +21,7 @@ function list(
   messages: ChatMessage[],
   connectorTitle?: string,
   starting = false,
-  hasOlder = false
+  { hasOlder = false, quietPreparation }: { hasOlder?: boolean; quietPreparation?: string } = {}
 ) {
   const root = container();
   const [rows, setRows] = createSignal(messages);
@@ -32,6 +32,7 @@ function list(
       <MessageList
         dialogId="d1"
         projectRoot="/project"
+        quietPreparation={quietPreparation}
         chat={{
           messages: rows(),
           hasOlder,
@@ -293,6 +294,110 @@ test('a failed user-authored request keeps its text separate from the system err
   }
 });
 
+test('an active preparation edit keeps its diff and its own result as hidden calls arrive', () => {
+  const edit = {
+    id: 'call-1',
+    name: 'write',
+    arguments: JSON.stringify({
+      path: '.rovik-preparation/submission.json',
+      old_text: 'old',
+      content: 'new',
+    }),
+  };
+  const read = { id: 'call-2', name: 'read', arguments: JSON.stringify({ path: 'template.json' }) };
+  const history: ChatMessage[] = [
+    { ...user, meta: { verifiedPreparation: 'prep' } },
+    { id: 'edit', role: 'assistant', content: '', toolCalls: [read, edit] },
+  ];
+  const { root, setRows, dispose } = list(history, undefined, false, { quietPreparation: 'prep' });
+  try {
+    const toggle = root.querySelector<HTMLButtonElement>('.tool-group-toggle');
+    assert.ok(toggle);
+    assert.equal(toggle.textContent?.trim(), 'Editing');
+    assert.equal(root.querySelector('.tool-group-file')?.textContent, 'submission.json');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click();
+
+    const inspect: ChatMessage = {
+      id: 'inspect',
+      role: 'assistant',
+      content: '',
+      toolCalls: [{ ...read, id: edit.id }],
+    };
+    const inspected: ChatMessage = {
+      id: 'inspected',
+      role: 'tool',
+      tool_call_id: edit.id,
+      content: 'Private template',
+    };
+    setRows([...history, inspect, inspected]);
+    assert.equal(root.querySelector('.tool-group-meta')?.textContent, 'not run');
+    assert.equal(root.querySelector('.tool-call-spinner'), null);
+
+    const result: ChatMessage = {
+      id: 'failed',
+      role: 'tool',
+      tool_call_id: edit.id,
+      content: 'Error: old text missing',
+      meta: { outcome: 'failed' },
+    };
+    setRows([...history, result, inspect, inspected]);
+    assert.equal(root.querySelector('.tool-group-toggle'), toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(root.querySelector('.tool-group-meta.error')?.textContent, '1 failed');
+    assert.match(root.textContent!, /old text missing/);
+    assert.doesNotMatch(root.textContent!, /Private template|template\.json/);
+  } finally {
+    dispose();
+  }
+});
+
+test('a preparation write after a question with the same call id and a later ordinary read both appear', () => {
+  const question = {
+    id: 'call-1',
+    name: 'ask_user',
+    arguments: JSON.stringify({ question: 'Which runtime?' }),
+  };
+  const messages: ChatMessage[] = [
+    { ...user, meta: { verifiedPreparation: 'prep' } },
+    { id: 'ask', role: 'assistant', content: '', toolCalls: [question] },
+    { id: 'answer', role: 'tool', content: 'Use Node', tool_call_id: question.id },
+    {
+      id: 'write',
+      role: 'assistant',
+      content: '',
+      toolCalls: [
+        {
+          id: question.id,
+          name: 'write',
+          arguments: '{"path":".rovik-preparation/test.mjs","content":"test()"}',
+        },
+      ],
+    },
+    { id: 'written', role: 'tool', content: 'Wrote test', tool_call_id: question.id },
+    { id: 'next', role: 'user', content: 'Check the sources' },
+    {
+      id: 'read',
+      role: 'assistant',
+      content: '',
+      toolCalls: [{ id: question.id, name: 'read', arguments: '{"path":"src/main.ts"}' }],
+    },
+    { id: 'source', role: 'tool', content: 'Source text', tool_call_id: question.id },
+  ];
+  const { root, dispose } = list(messages, undefined, false, { quietPreparation: 'prep' });
+  try {
+    root.querySelector<HTMLButtonElement>('.tool-group-toggle')!.click();
+    assert.match(root.querySelector('.question-card')?.textContent ?? '', /Use Node/);
+    assert.match(root.textContent!, /Which runtime\?/);
+    assert.deepEqual(
+      [...root.querySelectorAll('.tool-group-file')].map((file) => file.textContent),
+      ['test.mjs', 'main.ts']
+    );
+  } finally {
+    dispose();
+  }
+});
+
 test('historical Markdown and file-tool links open the draft from the owning preparation, including an earlier page', async () => {
   const before = (window as any).__TAURI_INTERNALS__.invoke;
   const getMessages = chatApi.getMessages;
@@ -348,7 +453,7 @@ test('historical Markdown and file-tool links open the draft from the owning pre
     ],
     undefined,
     false,
-    true
+    { hasOlder: true, quietPreparation: 'new' }
   );
   try {
     root.querySelector<HTMLAnchorElement>('a')!.click();

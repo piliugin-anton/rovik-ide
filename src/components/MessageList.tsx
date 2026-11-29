@@ -11,6 +11,7 @@ import {
   createMemo,
   createSignal,
   For,
+  mapArray,
   on,
   onCleanup,
   onMount,
@@ -64,7 +65,7 @@ import { isRequestMessage } from '../lib/requests';
 import { LATE_LABEL } from '../lib/steering';
 import { groupToolCalls, type ToolRun } from '../lib/toolGroups';
 import ThinkingBlock from './ThinkingBlock';
-import { isPreparationPrompt, visiblePreparationMessages } from '../lib/planPreparation';
+import { isPreparationPrompt, summarizePreparationMessage } from '../lib/planPreparation';
 import { PreparationFileContext, type PreparationFileOrigin } from '../lib/preparationFiles';
 import PlanImplementationAction from './PlanImplementationAction';
 
@@ -201,18 +202,31 @@ export default function MessageList(props: {
   let topSentinel: HTMLDivElement | undefined;
   let bottomSentinel: HTMLDivElement | undefined;
 
-  const messages = createMemo(() =>
-    visiblePreparationMessages(props.chat?.messages ?? [], props.quietPreparation)
-  );
+  const transcript = () => props.chat?.messages ?? [];
   // Use unfiltered, chronological messages: two attempts can name the same staged file.
   const preparationOrigins = createMemo(() => {
     const owners = new Map<string, string | null | undefined>();
     let owner: string | null | undefined;
-    for (const message of props.chat?.messages ?? []) {
+    for (const message of transcript()) {
       if (isRequestMessage(message)) owner = message.meta?.verifiedPreparation ?? null;
       owners.set(message.id, owner);
     }
     return owners;
+  });
+  // Keep an expanded edit mounted while other preparation messages arrive.
+  const preparationRows = mapArray(
+    () => (props.quietPreparation ? transcript() : []),
+    (message) => {
+      const summary = createMemo(() => summarizePreparationMessage(message));
+      return () =>
+        preparationOrigins().get(message.id) === props.quietPreparation ? summary() : message;
+    }
+  );
+  const messages = createMemo(() => {
+    const rows = preparationRows();
+    return props.quietPreparation
+      ? rows.map((row) => row()).filter((m) => m !== undefined)
+      : transcript();
   });
   function fileOrigin(messageId: string) {
     const root = props.projectRoot;
@@ -303,14 +317,14 @@ export default function MessageList(props: {
     return task ? task[task.length - 1].id : null;
   });
 
-  /** Each call's result, by the call itself (P5.8: ids can repeat). */
-  const toolIndex = createMemo(() => indexToolResults(messages()));
+  // Hidden preparation calls can reuse a visible edit's id. Match results before filtering.
+  const toolIndex = createMemo(() => indexToolResults(transcript()));
   const resultOf = (tc: ChatToolCall) => toolIndex().results.get(tc);
   /** Live progress (keyed by call id) is the newest call's with that id. */
   const newestOfId = (tc: ChatToolCall) => toolIndex().latest.get(tc.id) === tc;
   const liveToolCalls = createMemo(() => {
     if (!props.sending || props.starting || props.chat?.hasNewer) return new Set<ChatToolCall>();
-    const latest = [...messages()].reverse().find((message) => message.role !== 'tool');
+    const latest = [...transcript()].reverse().find((message) => message.role !== 'tool');
     return new Set(
       latest?.role === 'assistant' && !latest.error && !latest.meta?.interrupted
         ? (latest.toolCalls ?? [])
@@ -433,10 +447,11 @@ export default function MessageList(props: {
       .filter((m) => m.role !== 'tool' && !folded.has(m.id));
   });
 
-  /** A row's tool call runs, by the id of each run's first call (stable keys for <For>). */
+  /** Key folded runs by their first call. Two replies in one row can reuse the same call id. */
   const runsOf = (m: ChatMessage) => toolRows().runs.get(m.id) ?? [];
-  const runKeys = (m: ChatMessage) => runsOf(m).map((r) => r.calls[0].id);
-  const runAt = (m: ChatMessage, key: string) => runsOf(m).find((r) => r.calls[0].id === key);
+  const runKeys = (m: ChatMessage) => runsOf(m).map((r) => r.calls[0]);
+  const runAt = (m: ChatMessage, first: ChatToolCall) =>
+    runsOf(m).find((r) => r.calls[0] === first);
 
   const renderCall = (tc: ChatToolCall, initiallyExpanded = false) => (
     <ToolCallBlock

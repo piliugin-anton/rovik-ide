@@ -53,40 +53,28 @@ export function isPreparationPrompt(message: ChatMessage): boolean {
   );
 }
 
-/** Keep the conversation readable while its private tool transcript stays in durable history. */
-export function visiblePreparationMessages(messages: ChatMessage[], id: string | undefined) {
-  if (!id) return messages;
-  let privateTurn = false;
-  const questions = new Set<string>();
-  return messages.flatMap((message) => {
-    if (isRequestMessage(message)) {
-      privateTurn = message.meta?.verifiedPreparation === id;
-      questions.clear();
-    }
-    if (
-      !privateTurn ||
-      message.error ||
-      message.failed ||
-      message.meta?.failure ||
-      message.meta?.paused ||
-      message.meta?.interrupted
-    )
-      return [message];
-    if (message.role === 'user') return [message];
-    if (message.role === 'tool')
-      return questions.has(message.tool_call_id ?? '') || message.meta?.questions ? [message] : [];
-    const asks = message.toolCalls?.filter((call) => call.name === 'ask_user');
-    if (asks?.length) {
-      for (const call of asks) questions.add(call.id);
-      return asks.length === message.toolCalls?.length
-        ? [message]
-        : [{ ...message, toolCalls: asks }];
-    }
-    if (message.role !== 'assistant' || !message.content.trim()) return [];
-    return message.toolCalls?.length || message.meta?.reasoning
-      ? [{ ...message, toolCalls: undefined, meta: { ...message.meta, reasoning: undefined } }]
-      : [message];
-  });
+/** Show conversation, questions and file changes. Tool results render inside their calls. */
+export function summarizePreparationMessage(message: ChatMessage): ChatMessage | undefined {
+  if (
+    message.role === 'user' ||
+    message.error ||
+    message.failed ||
+    message.meta?.failure ||
+    message.meta?.paused ||
+    message.meta?.interrupted
+  )
+    return message;
+  if (message.role !== 'assistant') return;
+  const calls = message.toolCalls?.filter(
+    (call) => call.name === 'write' || call.name === 'ask_user'
+  );
+  if (!calls?.length && !message.content.trim()) return;
+  if (calls?.length === message.toolCalls?.length && !message.meta?.reasoning) return message;
+  return {
+    ...message,
+    toolCalls: calls?.length ? calls : undefined,
+    meta: message.meta?.reasoning ? { ...message.meta, reasoning: undefined } : message.meta,
+  };
 }
 
 /** Resolve the current request from durable history, including requests outside the loaded page. */

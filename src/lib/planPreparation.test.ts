@@ -3,7 +3,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   closePreparationReply,
-  visiblePreparationMessages,
+  summarizePreparationMessage,
   preparationPrompt,
   reopenPreparationReply,
   restorePreparationReply,
@@ -254,33 +254,39 @@ test('restoration rejects lost context and failed status instead of ordinary dis
   );
 });
 
-test('private preparation work leaves questions, failures and later conversations visible', () => {
-  const request = { ...preparationRequest, content: preparationPrompt('plan.md') };
+test('preparation keeps conversation and failures visible and omits internal tool output', () => {
   const messages: ChatMessage[] = [
-    { id: 'plan', role: 'assistant', content: 'Saved plan' },
-    request,
+    { ...preparationRequest, content: preparationPrompt('plan.md') },
     { id: 'tool', role: 'tool', content: 'Internal JSON' },
     { id: 'question', role: 'assistant', content: 'Which target should this use?' },
-  ];
-  const visible = () => visiblePreparationMessages(messages, 'preparation-1').map((m) => m.id);
-  assert.deepEqual(visible(), ['plan', 'preparation', 'question']);
-  messages.push(
     { id: 'error', role: 'assistant', content: '', error: 'Disconnected' },
-    { id: 'next', role: 'user', content: 'Another task' },
-    { id: 'reply', role: 'assistant', content: 'Done' }
+    { ...preparationRequest, id: 'answer', content: 'Use Node' },
+  ];
+  assert.deepEqual(
+    messages
+      .map(summarizePreparationMessage)
+      .filter((m) => m !== undefined)
+      .map((m) => m.id),
+    ['preparation', 'question', 'error', 'answer']
   );
-  assert.deepEqual(visible(), ['plan', 'preparation', 'question', 'error', 'next', 'reply']);
-  assert.equal(visiblePreparationMessages(messages, undefined), messages);
 });
 
-test('structured preparation questions and their answers stay in chat alongside ordinary replies', () => {
+test('a tool-only preparation reply shows its edits and questions in order', () => {
+  const read = { id: 'r', name: 'read', arguments: '{}' };
+  const write = { id: 'w', name: 'write', arguments: '{}' };
   const question = { id: 'q', name: 'ask_user', arguments: '{}' };
-  const exchange: ChatMessage[] = [
-    { ...preparationRequest, content: preparationPrompt('plan.md') },
-    { id: 'ask', role: 'assistant', content: '', toolCalls: [question] },
-    { id: 'answer', role: 'tool', content: 'Use Node', tool_call_id: 'q' },
-    { id: 'clarify', role: 'assistant', content: 'Which version?' },
-    { ...preparationRequest, id: 'user-answer', content: 'Use 22' },
-  ];
-  assert.deepEqual(visiblePreparationMessages(exchange, 'preparation-1'), exchange);
+  const reply: ChatMessage = {
+    id: 'calls',
+    role: 'assistant',
+    content: '',
+    toolCalls: [read, write, question],
+    meta: { reasoning: { text: 'Private reasoning' } },
+  };
+  const summary = summarizePreparationMessage(reply);
+  assert.ok(summary);
+  assert.deepEqual(summary.toolCalls, [write, question]);
+  assert.equal(summary.toolCalls?.[0], write);
+  assert.equal(summary.meta?.reasoning, undefined);
+  assert.equal(reply.toolCalls?.length, 3);
+  assert.equal(summarizePreparationMessage({ ...reply, toolCalls: [read] }), undefined);
 });

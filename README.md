@@ -196,8 +196,9 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
   while checks run. If preparation stops, follow the chat link in the open plan
   to see the reason and continue the same preparation. To start a fresh attempt after
   a failure, open **New chat** and click **Implement this plan** in the editor.
-  Preparation replies appear in that chat. File links under `.rovik-preparation/`
-  open a read-only copy from the attempt that produced the message.
+  Preparation replies and file edits appear in that chat. Expand an edit to see
+  what changed. Click a filename or a link under `.rovik-preparation/` to open
+  a read-only copy from that attempt.
   Next to **Require verified result**, choose **Limits** to set the worker’s
   **Context per request** (default 64 KiB) and **Implementation spending limit**
   (default 10 units of your provider’s billing currency). Click **Save** before
