@@ -60,11 +60,19 @@ enum ClientFrame {
 impl ClientFrame {
     fn is_control(&self) -> bool {
         use crate::desktop_api::{agent::AgentRequest, chat::ChatRequest};
+        use rovik_protocol::harness::Operation;
+        let harness_control = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::Cancel { .. } | Operation::CancelPreparation { .. }
+            )
+        };
         match self {
-            Self::Call { req, .. } => matches!(
-                req.as_ref(),
-                Request::AgentStop { .. } | Request::BackgroundStop { .. }
-            ),
+            Self::Call { req, .. } => match req.as_ref() {
+                Request::AgentStop { .. } | Request::BackgroundStop { .. } => true,
+                Request::Harness { operation, .. } => harness_control(operation),
+                _ => false,
+            },
             Self::Desktop { req, .. } => match req.as_ref() {
                 DesktopRequest::Agent(request) => {
                     matches!(request.as_ref(), AgentRequest::Cancel { .. })
@@ -72,6 +80,7 @@ impl ClientFrame {
                 DesktopRequest::Chat(request) => {
                     matches!(request.as_ref(), ChatRequest::CancelMove { .. })
                 }
+                DesktopRequest::Harness(request) => harness_control(&request.request),
                 _ => false,
             },
             _ => false,

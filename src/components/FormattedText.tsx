@@ -1,3 +1,4 @@
+import { usePreparationFiles } from '../lib/preparationFiles';
 import { createEffect, createMemo } from 'solid-js';
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -45,7 +46,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
  * the IDE, so a click hands web links to the default browser instead, and
  * a link to a file of the project opens it in the editor.
  */
-function openLink(e: MouseEvent) {
+function openLink(e: MouseEvent, preparation: ReturnType<typeof usePreparationFiles>) {
   if (e.button !== 0 && e.button !== 1) return;
   const anchor = (e.target as Element | null)?.closest?.('a[href]');
   if (!anchor) return;
@@ -54,7 +55,10 @@ function openLink(e: MouseEvent) {
   if (link.kind === 'web') {
     invoke('open_url', { url: link.url }).catch((err) => console.error('Open link:', err));
   } else if (link.kind === 'file' && e.button === 0) {
-    void openProjectFile(link.path, link.line);
+    preparation.open(
+      { path: link.path, at: link.line ? { line: link.line } : undefined, focus: true },
+      () => openProjectFile(link.path, link.line)
+    );
   }
 }
 
@@ -76,6 +80,7 @@ async function openProjectFile(path: string, line?: number) {
 }
 
 export default function FormattedText(props: FormattedTextProps) {
+  const preparation = usePreparationFiles();
   const formattedHtml = createMemo(() => {
     const rawHtml = markdown.parse(props.text || '', { async: false }) as string;
     return DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['target'] });
@@ -90,8 +95,8 @@ export default function FormattedText(props: FormattedTextProps) {
     <div
       ref={el}
       class={`${props.class ?? ''} markdown-body`}
-      onClick={openLink}
-      onAuxClick={openLink}
+      onClick={(event) => openLink(event, preparation)}
+      onAuxClick={(event) => openLink(event, preparation)}
     />
   );
 }

@@ -58,6 +58,12 @@ export interface ProjectCheck {
   source?: string;
 }
 
+/** User-selected per-request context and total worker cost for a new verified plan. */
+export interface VerifiedPlanLimits {
+  contextBytes: number;
+  costMicrounits: number;
+}
+
 /**
  * Per-project settings. `checks` replaces the detected list once the user
  * edits it; `restrictedFiles` is Settings → Restricted files' list
@@ -65,6 +71,7 @@ export interface ProjectCheck {
  * project's own MCP servers the user allowed (projectMcpServers.ts).
  */
 export interface ProjectSettings {
+  verifiedPlanLimits?: VerifiedPlanLimits;
   checks?: ProjectCheck[];
   restrictedFiles?: RestrictedFile[];
   mcpApprovals?: McpApproval[];

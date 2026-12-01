@@ -1,3 +1,4 @@
+import { usePreparationFiles } from '../lib/preparationFiles';
 import { isContextPath } from '../lib/contextMode';
 // ToolCallBlock.tsx
 //
@@ -27,7 +28,6 @@ import {
   type ContextEdit,
 } from '../lib/contextDoc';
 import { APPROVE_AT, REJECT_AT, reviewChecks } from '../lib/aiApproval';
-import { openInEditor } from '../lib/openInEditor';
 import {
   callFailed,
   callStatus,
@@ -859,7 +859,7 @@ function TaskBlock(props: ToolCallBlockProps) {
       <For each={approvals()}>{(r) => <ApprovalBar request={r} />}</For>
 
       <Show when={expanded()}>
-        <div class="tool-call-body">
+        <div class="tool-call-body" tabIndex={0}>
           <section class="tool-call-section">
             <div class="tool-call-label">Task</div>
             <pre class="tool-call-pre">{str(args().goal) ?? ''}</pre>
@@ -926,6 +926,7 @@ function TaskBlock(props: ToolCallBlockProps) {
 }
 
 export default function ToolCallBlock(props: ToolCallBlockProps) {
+  const preparation = usePreparationFiles();
   // A subagent's work has its own block.
   if (props.toolCall.name === 'task') return <TaskBlock {...props} />;
   // The agent's questions have their own card, always open.
@@ -1041,7 +1042,7 @@ export default function ToolCallBlock(props: ToolCallBlockProps) {
     // project's file yet, else with its changes marked, centered on the
     // first one unless the call says where.
     const written = (isWrite() || isEdit()) && !isContextFile();
-    void openInEditor({
+    preparation.open({
       path,
       focus: true,
       at: openTarget() ?? (written ? 'first-change' : undefined),
@@ -1106,7 +1107,7 @@ export default function ToolCallBlock(props: ToolCallBlockProps) {
       <Show when={request()}>{(r) => <ApprovalBar request={r()} />}</Show>
 
       <Show when={expanded()}>
-        <div class="tool-call-body">
+        <div class="tool-call-body" tabIndex={0}>
           <section class="tool-call-section">
             <Show when={!isContextFile() || hasCallText()}>
               <div class="tool-call-label">Call</div>

@@ -1,3 +1,4 @@
+import { usePreparationFiles } from '../lib/preparationFiles';
 import { isContextPath } from '../lib/contextMode';
 // ToolCallGroup.tsx
 //
@@ -14,7 +15,6 @@ import LineCounts from './LineCounts';
 import { pendingApproval, pendingApprovalsOfTask } from '../lib/approvals';
 import { childOf } from '../lib/subagents';
 import { pendingQuestions } from '../lib/questions';
-import { openInEditor } from '../lib/openInEditor';
 
 export default function ToolCallGroup(props: {
   name: string;
@@ -24,15 +24,20 @@ export default function ToolCallGroup(props: {
   result: (call: ChatToolCall) => ChatMessage | undefined;
   /** True while the agent loop is still running. */
   running: boolean;
+  /** Groups can fold historical calls together with the current tool step. */
+  isCallRunning?: (call: ChatToolCall) => boolean;
   /** Earlier checklist snapshots: history, dimmed. */
   superseded?: boolean;
   /** One call's own block; expanded when it's the only one. */
   renderCall: (call: ChatToolCall, expanded: boolean) => JSX.Element;
 }) {
+  const preparation = usePreparationFiles();
   const [userOpen, setUserOpen] = createSignal(false);
 
   const states = createMemo(() =>
-    props.calls.map((call) => callStatus(props.result(call), props.running))
+    props.calls.map((call) =>
+      callStatus(props.result(call), props.running && (props.isCallRunning?.(call) ?? true))
+    )
   );
   const active = () => states().includes('running');
   const failed = () => states().filter((s) => s === 'error').length;
@@ -142,7 +147,7 @@ export default function ToolCallGroup(props: {
                         // marked, centered on the first unless the call
                         // named a line.
                         const line = item().line;
-                        void openInEditor({
+                        preparation.open({
                           path: path(),
                           focus: true,
                           ...(line !== undefined
@@ -178,7 +183,7 @@ export default function ToolCallGroup(props: {
         </Show>
       </div>
       <Show when={open()}>
-        <div class="tool-group-calls">
+        <div class="tool-group-calls" tabIndex={0}>
           <For each={props.calls}>{(call) => props.renderCall(call, props.calls.length === 1)}</For>
         </div>
       </Show>
