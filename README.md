@@ -167,6 +167,37 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
   is never replayed automatically. Changed inputs invalidate reusable results;
   successful checks are reused only when reuse is enabled and their inputs
   still match. Final integrity and acceptance checks still run.
+- **Strict polyglot verification (opt-in, Linux).** The `rovik-harness` headless
+  command binds proposed edits to approved contracts, protected acceptance
+  tests, immutable snapshots and sandbox receipts. C, C++, Rust, Node.js JavaScript,
+  strict TypeScript and Python/pytest fixtures exercise the workflow, with
+  offline dependencies, bounded repairs, approval maintenance
+  and recovery after controller loss. Preparation roles, derived verification plans,
+  reviewed replanning, fresh CI checks and merge-candidate preparation use the same
+  durable ledger. Architecture checks cover configured component boundaries, with
+  import graphs for JavaScript, TypeScript and Python and optional libclang semantic
+  collection for C/C++. Workspace checks include Cargo tests/doctests and CTest.
+  The CLI also provides native pack conformance and a budgeted live-model study
+  runner; published model-quality results require a separately configured study.
+  See [Polyglot harness](docs/design/polyglot-harness.md)
+  for supported targets, measured limits and operator setup.
+- **Verify changes in the IDE.** Open Project Checks to inspect a project's
+  build roots, select a prepared verification setup and run the strict harness
+  against saved changes. Choose this computer or the current project's connected
+  Linux chat host. Review exact approvals and see failed checks, recovery actions
+  and whether a result is stale. Verification preserves the checkout and index
+  and makes no model calls. See the
+  [IDE integration plan](docs/design/polyglot-ide-integration.md).
+- **Local Docker setup.** On startup, Rovik installs Docker when it is missing
+  on a supported desktop. Progress and retry actions appear alongside the
+  browser installation notifications. Linux uses signed distribution packages
+  and the system's administrator prompt; installation starts Docker and adds
+  your account to its access group, which requires signing out and back in.
+  macOS and Windows use Docker's official Desktop installer, verified against
+  its published SHA-256. Complete any system approval, Docker terms or restart
+  prompts. Existing installations are kept. Rovik reports an installed but
+  unavailable daemon as needing setup, rather than ready. This local setup
+  does not install Docker on cloud hosts or enable strict Autopilot verification.
 - **Dev servers keep running.** The agent starts a server or watcher it
   means to keep (`npm run dev`, `tsc --watch`) in the background, not with
   `&`, which ends with its command: it goes on as soon as the command has

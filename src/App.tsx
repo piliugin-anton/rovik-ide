@@ -139,12 +139,14 @@ import {
   clearVfsSettingsRequest,
 } from './lib/virtualFilesStartup';
 import { startBrowser } from './lib/browserStartup';
+import { startDocker } from './lib/dockerStartup';
 import { startSandbox } from './lib/sandboxStartup';
 import { startWsl } from './lib/wslStartup';
 import { startUpdates, updateStatus } from './lib/updates';
 import { startHostUpdates } from './lib/hostUpdates';
 import { onShowChat } from './lib/agentRuns';
 import { cloud } from './lib/cloud';
+import { eligibleHarnessChat } from './lib/polyglotHarness';
 import SettingsDialog from './components/SettingsDialog';
 import {
   appSettingsPage,
@@ -190,6 +192,7 @@ export default function App() {
   });
   // The web tools' browser: downloaded if it's missing (in the background).
   onMount(() => void startBrowser());
+  onMount(() => void startDocker());
 
   // Load last opened project on startup: the folder the command line asked
   // for (`rovik-ide <folder>`, claimed for this window by the backend), else
@@ -2541,7 +2544,20 @@ export default function App() {
       <NotificationHost />
       <Show when={appSettingsPage()} keyed>
         {(page) => (
-          <SettingsDialog initialPage={page} rootPath={rootPath()} onClose={closeAppSettings} />
+          <SettingsDialog
+            initialPage={page}
+            rootPath={rootPath()}
+            harnessChat={eligibleHarnessChat(
+              currentProject()?.id,
+              chatStore.projectId(),
+              chatStore.state.active,
+              cloud.hosts
+            )}
+            unsavedFiles={openFiles()
+              .filter((file) => file.dirty && !file.readOnly)
+              .map((file) => file.path)}
+            onClose={closeAppSettings}
+          />
         )}
       </Show>
     </div>
