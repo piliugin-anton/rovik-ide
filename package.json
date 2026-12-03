@@ -1,7 +1,7 @@
 {
   "name": "rovik-ide",
   "private": true,
-  "version": "0.2.20",
+  "version": "0.2.21",
   "type": "module",
   "allowScripts": {
     "esbuild@0.28.2": true,
