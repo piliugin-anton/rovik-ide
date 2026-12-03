@@ -68,8 +68,8 @@ export default function Hero(props: { visitor: Visitor | null; release: ReleaseS
         </h1>
         <p class="lead">
           Rovik is a native code editor with an agent built in. It plans, edits and runs your code,
-          then runs your type check, lint and tests before a change lands. Use any OpenAI-compatible
-          model, or one running on your own machine.
+          then runs the project checks you enable. Use an API provider, a local model, Claude Code
+          or Codex.
         </p>
         <div class="cta-row">
           <a class="button button-primary" href={cta().href}>

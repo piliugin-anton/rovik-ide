@@ -22,6 +22,17 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
 
 ## Features
 
+- [Long-term project memory](#long-term-memory) recalls relevant prior work
+  and lets you search, edit and delete saved memories in Settings.
+  [Cloud memory sync](#cloud-project-memory) carries project memories between
+  the desktop and a compatible Rovik cloud daemon, including changes made
+  while disconnected.
+- [Shared desktop backend](#shared-desktop-backend) keeps active backend work
+  running when you close all IDE windows. Reopen Rovik to reattach.
+- [Git LFS](#git-hooks) cleans tracked files at commit time and uploads LFS
+  objects before pushing the branch. Install Git and Git LFS on the machine
+  running the Git operations.
+
 **Editor**
 
 - Monaco editor (the editor used in VS Code) with syntax highlighting,
@@ -99,7 +110,8 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
   OpenRouter, Fireworks, or a local model in Ollama or LM Studio. You add
   your own API key. Anthropic's API is spoken natively, so Claude models
   get their reasoning effort, PDFs and prompt caching (see
-  [Anthropic's API](#anthropics-api)).
+  [Anthropic's API](#anthropics-api)). You can also use
+  [Claude Code or Codex](#connectors) as coding harnesses where the chat runs.
 - Two modes:
   - **Agent** does the work: reads code, edits files, runs commands and
     checks the result. When a decision is yours to make, it asks you.
@@ -2121,13 +2133,15 @@ every request, so the model's own output goes back with it:
 
 ### Cloud project memory
 
-Updated cloud hosts synchronize project memories with the desktop. Separate cloud
-chats share a store keyed by project ID. Claims, source links, evidence and trust
+Project memory sync runs in both directions between the desktop and your
+Rovik cloud host. Separate cloud chats for the same project share a memory
+store keyed by project ID. Claims, source links, evidence and trust
 states travel in bounded incremental pages; edits require revalidation, deletions
 retain markers, and clearing history prevents an offline host from restoring it.
 Synchronization runs with project transfers, starts, completed remote runs,
 reconnections, moves back and memory manager actions. Offline changes catch up
-on reconnection. Older daemons need an upgrade to advertise `memory-sync`.
+on reconnection. Upgrade older daemons to a version that advertises
+`memory-sync` to enable synchronization.
 
 The Settings memory manager uses the local replica and synchronizes corrections
 with connected hosts. Restricted-file claims are omitted from exports. Embedding

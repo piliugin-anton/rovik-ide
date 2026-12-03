@@ -12,19 +12,19 @@ const LANGUAGES: {
     name: 'TypeScript',
     logo: TypeScriptLogo,
     class: 'lang-ts',
-    text: 'IntelliSense across the whole project, definitions a Ctrl+click away, and tsc after every change the agent makes.',
+    text: 'IntelliSense across the whole project, definitions a Ctrl+click away, and optional tsc checks for agent changes.',
   },
   {
     name: 'JavaScript',
     logo: JavaScriptLogo,
     class: 'lang-js',
-    text: 'The same project-wide IntelliSense, with your lint and tests run after every change.',
+    text: 'The same project-wide IntelliSense, with lint and test commands you can enable for agent changes.',
   },
   {
     name: 'Rust',
     logo: RustLogo,
     class: 'lang-rs',
-    text: 'rust-analyzer in the editor, and cargo check, clippy and tests after every change.',
+    text: 'rust-analyzer in the editor, and project checks you can enable for Cargo, Clippy and tests.',
   },
 ];
 
