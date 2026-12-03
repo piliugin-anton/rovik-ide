@@ -29,14 +29,9 @@ pub enum Frame {
         format: u8,
     },
     /// Carries one ordinary replication page with attribution.
-    Page {
-        reply: Reply,
-    },
+    Page { reply: Reply },
     /// Commits the final cursor and digest of all preceding frames.
-    Trailer {
-        through: i64,
-        digest: String,
-    },
+    Trailer { through: i64, digest: String },
 }
 
 /// Encodes a snapshot digest in the canonical lower-case hexadecimal format.
