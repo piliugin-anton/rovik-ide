@@ -1,4 +1,5 @@
 import { For, type Component, type JSX } from 'solid-js';
+import { REPO_URL } from '../site';
 import {
   ChecksIcon,
   CodeIcon,
@@ -39,7 +40,7 @@ const AGENT: Feature[] = [
     icon: PlaneIcon,
     title: 'Autopilot',
     wide: true,
-    text: 'One message, a whole task. Autopilot writes the criteria and a plan, has the plan reviewed, writes the tests first, then implements, reviews and checks the change and hands it over with a report. Nothing waits for you: what it can’t decide, it writes down. Pick Balanced or Thorough effort.',
+    text: 'Autopilot turns one request into acceptance criteria, a reviewed plan, tests and an implementation. It reviews and verifies the change, then delivers a report with its decisions and any unresolved questions. Pick Balanced or Thorough effort.',
     extra: () => (
       <ol class="stages" aria-label="Autopilot's stages">
         <For each={STAGES}>{(stage) => <li>{stage}</li>}</For>
@@ -49,12 +50,12 @@ const AGENT: Feature[] = [
   {
     icon: ChecksIcon,
     title: 'Checked before it lands',
-    text: 'When the agent is done, Rovik runs your type check, lint and tests. Failures go back to the agent, a fix that breaks what passed is rolled back, and weakened tests are flagged instead of counted.',
+    text: 'Enable type checking, lint, tests and builds for each project. Rovik sends failures back to the agent, flags weakened tests, and can reuse successful results when you opt in and the check inputs stay the same.',
   },
   {
     icon: MergeIcon,
-    title: 'Parallel chats, no collisions',
-    text: 'Each chat works on its own copy of your changes. When it’s done, its work is merged into the project; conflicts come to you, and a landing can be undone.',
+    title: 'Isolated parallel chats',
+    text: 'With isolated chats, each run works on its own copy of your changes. Rovik merges the result into the project, shows conflicts for you to resolve, and lets you undo a landing.',
   },
   {
     icon: SlidersIcon,
@@ -63,19 +64,39 @@ const AGENT: Feature[] = [
   },
   {
     icon: KeyIcon,
-    title: 'Any model, your key',
-    text: 'OpenAI, Anthropic, Google, OpenRouter, Fireworks or any other OpenAI-compatible API, with your own key. Or a local model in Ollama or LM Studio.',
+    title: 'Models and coding harnesses',
+    text: 'Use OpenAI-compatible APIs or Anthropic’s native API, run a local model in Ollama or LM Studio, or connect Claude Code or Codex where the chat runs.',
   },
   {
     icon: UsersIcon,
     title: 'Subagents',
-    text: 'Optional helpers with a fresh context: scouts that explore a question, a change reviewer, a test writer that never reads the new code, and step workers for long plans.',
+    text: 'Scouts explore the code, an independent test writer works from the requirements, and reviewers inspect plans and changes. Step workers can implement groups of independent plan steps in parallel in isolated chats.',
+  },
+  {
+    icon: CodeIcon,
+    title: 'Saved plans',
+    text: 'Use Plan mode to explore the project and write a plan. Start implementation from the saved plan and follow its status back to the chat doing the work.',
+  },
+  {
+    icon: FolderTreeIcon,
+    title: 'Long-term project memory',
+    text: 'Rovik recalls relevant prior work and evidence across chats. Search, edit or delete records in Settings → Long-term memory, or turn memory off for a project.',
   },
   {
     icon: ServerIcon,
-    title: 'Cloud hosts',
+    title: 'Cloud hosts and memory sync',
     wide: true,
-    text: 'Move a chat to your own Linux server over SSH and it keeps running while your laptop sleeps. A terminal on the host is one click away, and a team can share a server, each person in their own account.',
+    text: 'Move a chat to your Linux host over SSH and keep it running while your laptop sleeps. Open a remote terminal or preview a forwarded dev server in an editor tab. Project memories sync both ways and catch up after reconnecting. Older Rovik daemons need an upgrade.',
+    extra: () => (
+      <a class="text-link" href={`${REPO_URL}#cloud-project-memory`}>
+        How cloud memory sync works
+      </a>
+    ),
+  },
+  {
+    icon: SlidersIcon,
+    title: 'MCP servers',
+    text: 'Connect local commands or remote MCP servers in Settings, or approve servers from a project’s .mcp.json. Tool calls follow your approval settings.',
   },
 ];
 
@@ -83,22 +104,22 @@ const EDITOR: Feature[] = [
   {
     icon: FeatherIcon,
     title: 'Native and light',
-    text: 'Built with Tauri and Rust on your system’s own web view, not a bundled Chromium: far less memory than Electron-based editors.',
+    text: 'Built with Tauri and Rust on your system’s web view. On Linux, macOS and Windows, a shared backend keeps active chats running when all editor windows close. Reopen Rovik to reattach.',
   },
   {
     icon: CodeIcon,
     title: 'Monaco and IntelliSense',
-    text: 'VS Code’s editor, with IntelliSense that understands your whole project and jumps to definitions across files.',
+    text: 'Get project-wide JavaScript and TypeScript IntelliSense, Rust support through rust-analyzer, and a rendered Markdown preview beside your source.',
   },
   {
     icon: TerminalIcon,
     title: 'Terminal, search and Git',
-    text: 'Your own shell, search across the project on ripgrep’s engine, and a Git panel with a side-by-side conflict resolver.',
+    text: 'Use your own shell and search projects with ripgrep. The Git panel resolves conflicts side by side and uploads tracked LFS objects before pushing. LFS workflows require Git and Git LFS.',
   },
   {
     icon: FolderTreeIcon,
     title: 'Fast on big projects',
-    text: 'The file tree draws only the rows you see, so 50,000 files cost about what 50 do, and it follows changes on disk.',
+    text: 'The file tree renders visible rows as you scroll and follows changes on disk. Files opened from the tree show editable source. Open changes from Git to review a diff.',
   },
 ];
 
