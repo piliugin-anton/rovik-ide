@@ -27,6 +27,9 @@ Website and downloads: [rovik-ide.dev](https://rovik-ide.dev).
   [Cloud memory sync](#cloud-project-memory) carries project memories between
   the desktop and a compatible Rovik cloud daemon, including changes made
   while disconnected.
+- [Team project memory](#team-project-memory) lets teammates share selected
+  facts and procedures through a self-hosted hub. Access follows the project's
+  GitHub or GitLab repository permissions.
 - [Shared desktop backend](#shared-desktop-backend) keeps active backend work
   running when you close all IDE windows. Reopen Rovik to reattach.
 - [Git LFS](#git-hooks) cleans tracked files at commit time and uploads LFS
@@ -2130,6 +2133,31 @@ every request, so the model's own output goes back with it:
 - A model that refuses the request for its reasoning, or the reasoning sent
   back, gets the request again without it, and isn't sent it again while
   the app runs. The other models on the same provider still are.
+
+### Team project memory
+
+Open **Settings → Repository accounts** to sign in to GitHub or GitLab across
+projects on this computer. For direct sign-in, leave **Sign-in service** empty.
+
+To share memories with teammates, ask whoever runs your team's hub for its
+HTTPS URL and the team project ID.
+
+1. In **Settings → Repository accounts**, find the project's provider. If you
+   already signed in directly, sign out of that provider. Enter the hub URL in
+   **Sign-in service**, then sign in and enter the displayed code on the
+   provider's verification page.
+2. Open the project and go to **Settings → Long-term memory → Team project memory**.
+   Select the same provider, enter the hub URL and team project ID, then choose
+   **Link project**. Linking downloads the team's memories. You choose which
+   local memories to publish.
+3. In **Manage memories…**, choose **Review for sharing…** on a fact or procedure.
+   Check the text, evidence and file references, then choose **Queue for sharing**.
+   Approval also covers future eligible edits to that record on this desktop.
+   **Withdraw from team…** queues its removal from team memory and keeps your
+   personal copy.
+
+For hub installation, repository roles and backups, see the
+[team project memory guide](docs/team-project-memory.md).
 
 ### Cloud project memory
 

@@ -83,9 +83,18 @@ const AGENT: Feature[] = [
     text: 'Rovik recalls relevant prior work and evidence across chats. Search, edit or delete records in Settings → Long-term memory, or turn memory off for a project.',
   },
   {
+    icon: UsersIcon,
+    title: 'Team project memory',
+    text: 'Your GitHub or GitLab account works across projects. Connect it in Settings → Repository accounts, then link a project to your team’s self-hosted hub and choose which facts and procedures to share.',
+    extra: () => (
+      <a class="text-link" href={`${REPO_URL}#team-project-memory`}>
+        Set up team project memory
+      </a>
+    ),
+  },
+  {
     icon: ServerIcon,
     title: 'Cloud hosts and memory sync',
-    wide: true,
     text: 'Move a chat to your Linux host over SSH and keep it running while your laptop sleeps. Open a remote terminal or preview a forwarded dev server in an editor tab. Project memories sync both ways and catch up after reconnecting. Older Rovik daemons need an upgrade.',
     extra: () => (
       <a class="text-link" href={`${REPO_URL}#cloud-project-memory`}>
